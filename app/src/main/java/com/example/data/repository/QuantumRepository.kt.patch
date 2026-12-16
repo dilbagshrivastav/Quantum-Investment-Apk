@@ -1,0 +1,36 @@
+--- app/src/main/java/com/example/data/repository/QuantumRepository.kt
++++ app/src/main/java/com/example/data/repository/QuantumRepository.kt
+@@ -19,6 +19,8 @@
+     private val googleSheetConfigDao: GoogleSheetConfigDao,
+     private val repaymentDao: RepaymentDao,
+     private val auditLogDao: AuditLogDao,
++    private val assetDao: AssetDao,
++    private val sipTransactionDao: SipTransactionDao,
+     private val defaultDispatcher: CoroutineDispatcher = Dispatchers.IO
+ ) {
+ 
+@@ -300,5 +302,23 @@
+         }
+     }
++
++    // --- Assets and SIP Transactions ---
++    val allAssets = assetDao.getAllAssets()
++    
++    suspend fun getAllAssetsDirect(): List<AssetEntity> = assetDao.getAllAssetsDirect()
++    suspend fun getAllSipTransactionsDirect(): List<SipTransactionEntity> = sipTransactionDao.getAllTransactionsDirect()
++    
++    fun getSipTransactionsForMember(memberId: String) = sipTransactionDao.getTransactionsForMember(memberId)
++    
++    suspend fun insertAsset(asset: AssetEntity) {
++        assetDao.insertAsset(asset)
++    }
++    suspend fun insertAssets(assets: List<AssetEntity>) {
++        assetDao.insertAssets(assets)
++    }
++    suspend fun insertSipTransaction(transaction: SipTransactionEntity) {
++        sipTransactionDao.insertTransaction(transaction)
++    }
++    suspend fun insertSipTransactions(transactions: List<SipTransactionEntity>) {
++        sipTransactionDao.insertTransactions(transactions)
++    }
+ }

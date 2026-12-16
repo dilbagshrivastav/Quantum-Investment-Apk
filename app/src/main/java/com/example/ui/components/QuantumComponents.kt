@@ -1,0 +1,356 @@
+package com.example.ui.components
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.ui.theme.*
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun QuantumHeader(
+    title: String,
+    subtitle: String? = null,
+    language: String = "en",
+    currentTheme: String = "Navy",
+    isDarkMode: Boolean = false,
+    onToggleLanguage: () -> Unit,
+    onSelectTheme: (String) -> Unit = {},
+    onToggleDarkMode: () -> Unit = {},
+    onLogout: () -> Unit,
+    showLogout: Boolean = true
+) {
+    var showThemeMenu by remember { mutableStateOf(false) }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth().statusBarsPadding(),
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = Color.White,
+        shadowElevation = 6.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f, fill = false)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.secondary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "QI",
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        fontSize = 16.sp
+                    )
+                }
+
+                Column {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    if (!subtitle.isNull_Blank()) {
+                        Text(
+                            text = subtitle ?: "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.8f)
+                        )
+                    }
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                // Theme Color Palette Switcher Menu
+                Box {
+                    IconButton(
+                        onClick = { showThemeMenu = true },
+                        modifier = Modifier.testTag("app_theme_color_picker")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Palette,
+                            contentDescription = "Change App Theme Color",
+                            tint = Color.White
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = showThemeMenu,
+                        onDismissRequest = { showThemeMenu = false }
+                    ) {
+                        Text(
+                            text = if (language == "hi") "ऐप का रंग चुनें (App Color)" else "Select App Theme Color",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                        HorizontalDivider()
+
+                        DropdownMenuItem(
+                            text = { Text("🔵 Royal Navy & Gold ${if (currentTheme == "Navy") "✓" else ""}") },
+                            onClick = {
+                                showThemeMenu = false
+                                onSelectTheme("Navy")
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("💙 Royal Blue & Cyan ${if (currentTheme == "RoyalBlue") "✓" else ""}") },
+                            onClick = {
+                                showThemeMenu = false
+                                onSelectTheme("RoyalBlue")
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("💚 Emerald & Mint ${if (currentTheme == "Emerald") "✓" else ""}") },
+                            onClick = {
+                                showThemeMenu = false
+                                onSelectTheme("Emerald")
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("💜 Royal Purple ${if (currentTheme == "Purple") "✓" else ""}") },
+                            onClick = {
+                                showThemeMenu = false
+                                onSelectTheme("Purple")
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("🧡 Sunset Amber ${if (currentTheme == "Sunset") "✓" else ""}") },
+                            onClick = {
+                                showThemeMenu = false
+                                onSelectTheme("Sunset")
+                            }
+                        )
+                    }
+                }
+
+                // Dark / Light Mode Toggle Button
+                IconButton(
+                    onClick = onToggleDarkMode,
+                    modifier = Modifier.testTag("dark_mode_toggle_button")
+                ) {
+                    Icon(
+                        imageVector = if (isDarkMode) Icons.Default.LightMode else Icons.Default.DarkMode,
+                        contentDescription = "Toggle Dark Mode",
+                        tint = Color.White
+                    )
+                }
+
+                // Language Toggle
+                OutlinedButton(
+                    onClick = onToggleLanguage,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = Color.White
+                    ),
+                    border = ButtonDefaults.outlinedButtonBorder.copy(
+                        brush = androidx.compose.ui.graphics.SolidColor(Color.White.copy(alpha = 0.6f))
+                    ),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier
+                        .height(32.dp)
+                        .testTag("lang_toggle_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Language,
+                        contentDescription = "Language",
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (language == "en") "हिंदी" else "EN",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                if (showLogout) {
+                    IconButton(
+                        onClick = onLogout,
+                        modifier = Modifier.testTag("logout_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Logout,
+                            contentDescription = "Logout",
+                            tint = Color.White
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun String?.isNull_Blank(): Boolean = this == null || this.isBlank()
+
+@Composable
+fun StatusBadge(status: String) {
+    val (bgColor, textColor, icon) = when (status.lowercase()) {
+        "paid", "completed" -> Triple(EmeraldPaid.copy(alpha = 0.15f), EmeraldPaid, "✅")
+        "pending" -> Triple(AmberPending.copy(alpha = 0.15f), AmberPending, "⏳")
+        "unpaid" -> Triple(RedUnpaid.copy(alpha = 0.15f), RedUnpaid, "❌")
+        else -> Triple(Color.Gray.copy(alpha = 0.15f), Color.DarkGray, "🔵")
+    }
+
+    Surface(
+        color = bgColor,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, textColor.copy(alpha = 0.4f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(text = icon, fontSize = 12.sp)
+            Text(
+                text = status,
+                color = textColor,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+fun ProgressBarWithPercentage(
+    paidMonths: Int,
+    totalMonths: Int = 24,
+    modifier: Modifier = Modifier
+) {
+    val percentage = ((paidMonths.toFloat() / totalMonths.toFloat()) * 100).toInt()
+    val textBlocks = "█".repeat(paidMonths) + "░".repeat(totalMonths - paidMonths)
+
+    Column(modifier = modifier.animateContentSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "$paidMonths / $totalMonths Months",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = NavyPrimary
+            )
+            Text(
+                text = "$percentage% Complete",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = GoldAccent
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Visual linear progress indicator
+        LinearProgressIndicator(
+            progress = { paidMonths.toFloat() / totalMonths.toFloat() },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(12.dp)
+                .clip(RoundedCornerShape(6.dp)),
+            color = if (percentage == 100) EmeraldPaid else GoldAccent,
+            trackColor = NavyPrimary.copy(alpha = 0.1f)
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        // Visual ASCII progress bar requested in spec: "████████░░░░░░░░ 33% Complete"
+        Text(
+            text = "$textBlocks  $percentage%",
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            letterSpacing = 1.sp
+        )
+    }
+}
+
+@Composable
+fun StatCard(
+    title: String,
+    value: String,
+    icon: ImageVector,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = SlateSurface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = NavyPrimary
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(color.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = color,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+    }
+}

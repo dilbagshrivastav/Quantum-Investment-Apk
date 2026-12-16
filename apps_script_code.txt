@@ -1,0 +1,546 @@
+function doGet(e) {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    ensureAll7SheetsExist(ss);
+
+    if (e && e.parameter && e.parameter.data) {
+      return processSyncData(ss, e.parameter.data);
+    }
+
+    var action = e && e.parameter ? e.parameter.action : "";
+
+    if (action === "initAllSheets") {
+      ensureAll7SheetsExist(ss);
+      return ContentService.createTextOutput(JSON.stringify({
+        status: "SUCCESS",
+        message: "All 7 sheets created and verified successfully in Google Spreadsheet!"
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    if (action === "getAllData" || action === "getPayments" || action === "getData") {
+      var mSheet = ss.getSheetByName("Members");
+      var mData = mSheet ? mSheet.getDataRange().getValues() : [];
+      var mList = [];
+      if (mData.length > 1) {
+        var mHeaders = mData[0];
+        var idIdx = findHeaderIndex(mHeaders, ["memberid", "id", "memberno", "sno", "serial", "सदस्यid", "सदस्यकोड", "क्र"], 0);
+        var nameIdx = findHeaderIndex(mHeaders, ["name", "membername", "customername", "नाम", "सदस्यनाम"], 1);
+        var mobIdx = findHeaderIndex(mHeaders, ["mobile", "phone", "contact", "mobileno", "फोन", "मोबाइल"], 2);
+        var spIdx = findHeaderIndex(mHeaders, ["sponsorid", "referralid", "sponsor", "referral", "refral", "स्पॉन्सर", "रेफरल"], 3);
+        var dateIdx = findHeaderIndex(mHeaders, ["joiningdate", "date", "दिनांक", "तारीख"], 4);
+        var pinIdx = findHeaderIndex(mHeaders, ["passwordpin", "password", "pin", "पासवर्ड", "पिन"], 5);
+        var statIdx = findHeaderIndex(mHeaders, ["status", "स्थिति"], 6);
+        var photoIdx = findHeaderIndex(mHeaders, ["photo", "photouri", "profilepic", "image", "avatar", "फोटो", "पिक"], 7);
+
+        for (var i = 1; i < mData.length; i++) {
+          var row = mData[i];
+          var mId = String(row[idIdx] !== undefined ? row[idIdx] : "").trim();
+          if (mId) {
+            mList.push({
+              memberId: mId,
+              name: String(row[nameIdx] !== undefined ? row[nameIdx] : "").trim(),
+              mobile: String(row[mobIdx] !== undefined ? row[mobIdx] : "").trim(),
+              sponsorId: String(row[spIdx] !== undefined ? row[spIdx] : "").trim(),
+              joiningDate: String(row[dateIdx] !== undefined ? row[dateIdx] : "").trim(),
+              passwordPin: String(row[pinIdx] !== undefined ? row[pinIdx] : "12345").trim(),
+              status: String(row[statIdx] !== undefined ? row[statIdx] : "Active").trim(),
+              photoUri: String(row[photoIdx] !== undefined ? row[photoIdx] : "").trim()
+            });
+          }
+        }
+      }
+
+      var pSheet = ss.getSheetByName("Plans");
+      var pData = pSheet ? pSheet.getDataRange().getValues() : [];
+      var pList = [];
+      if (pData.length > 1) {
+        for (var j = 1; j < pData.length; j++) {
+          if (pData[j][0] || pData[j][1]) {
+            pList.push({
+              planId: pData[j][0] || ("PLAN_" + j),
+              memberId: pData[j][1] || "",
+              planNumber: pData[j][2] || 1,
+              monthlyAmount: pData[j][3] || 500,
+              durationMonths: pData[j][4] || 24,
+              startDate: pData[j][5] || "",
+              expectedCompletionDate: pData[j][6] || "",
+              status: pData[j][7] || "Active"
+            });
+          }
+        }
+      }
+
+      var paySheet = ss.getSheetByName("Payments");
+      var payData = paySheet ? paySheet.getDataRange().getValues() : [];
+      var payList = [];
+      if (payData.length > 1) {
+        for (var k = 1; k < payData.length; k++) {
+          if (payData[k][0] || payData[k][2]) {
+            payList.push({
+              installmentId: payData[k][0] || ("INST_" + k),
+              planId: payData[k][1] || "",
+              memberId: payData[k][2] || "",
+              monthNumber: payData[k][3] || 1,
+              dueDate: payData[k][4] || "",
+              amount: payData[k][5] || 500,
+              status: payData[k][6] || "Pending",
+              paymentDate: payData[k][7] || "",
+              transactionNumber: payData[k][8] || "",
+              remarks: payData[k][9] || ""
+            });
+          }
+        }
+      }
+
+      var wSheet = ss.getSheetByName("Winners");
+      var wData = wSheet ? wSheet.getDataRange().getValues() : [];
+      var wList = [];
+      if (wData.length > 1) {
+        for (var l = 1; l < wData.length; l++) {
+          if (wData[l][0] || wData[l][1]) {
+            wList.push({
+              memberId: wData[l][0] || "",
+              name: wData[l][1] || "",
+              monthName: wData[l][2] || "",
+              prizeAmount: wData[l][3] || "₹12,000",
+              dateAnnounced: wData[l][4] || "",
+              remarks: wData[l][5] || "",
+              isActive: String(wData[l][6]).toLowerCase() === "true"
+            });
+          }
+        }
+      }
+
+      var aSheet = ss.getSheetByName("Announcements");
+      var aData = aSheet ? aSheet.getDataRange().getValues() : [];
+      var aList = [];
+      if (aData.length > 1) {
+        for (var m = 1; m < aData.length; m++) {
+          if (aData[m][0] || aData[m][1]) {
+            aList.push({
+              id: aData[m][0] || ("ANN_" + m),
+              title: aData[m][1] || "",
+              message: aData[m][2] || "",
+              datePosted: aData[m][3] || "",
+              category: aData[m][4] || "Notice",
+              isActive: String(aData[m][5]).toLowerCase() !== "false",
+              mustAcknowledgeOnLogin: String(aData[m][6]).toLowerCase() === "true",
+              author: aData[m][7] || "Admin"
+            });
+          }
+        }
+      }
+
+      var astSheet = ss.getSheetByName("Assets");
+      var astData = astSheet ? astSheet.getDataRange().getValues() : [];
+      var astList = [];
+      if (astData.length > 1) {
+        for (var n = 1; n < astData.length; n++) {
+          if (astData[n][0] || astData[n][1]) {
+            astList.push({
+              assetId: astData[n][0] || "",
+              assetName: astData[n][1] || "",
+              category: astData[n][2] || "",
+              livePrice: astData[n][3] || 0.0,
+              googleFinanceFormula: astData[n][4] || "",
+              tickerSymbol: astData[n][5] || "",
+              lastUpdated: astData[n][6] || ""
+            });
+          }
+        }
+      }
+
+      var sipSheet = ss.getSheetByName("SIP_Transactions");
+      var sipData = sipSheet ? sipSheet.getDataRange().getValues() : [];
+      var sipList = [];
+      if (sipData.length > 1) {
+        for (var s = 1; s < sipData.length; s++) {
+          if (sipData[s][0] || sipData[s][1]) {
+            sipList.push({
+              transactionId: sipData[s][0] || ("SIP_" + s),
+              memberId: sipData[s][1] || "",
+              assetId: sipData[s][2] || "",
+              type: sipData[s][3] || "BUY",
+              amount: sipData[s][4] || 0.0,
+              units: sipData[s][5] || 0.0,
+              date: sipData[s][6] || "",
+              remarks: sipData[s][7] || ""
+            });
+          }
+        }
+      }
+
+      return ContentService.createTextOutput(JSON.stringify({
+        status: "SUCCESS",
+        members: mList,
+        plans: pList,
+        payments: payList,
+        installments: payList,
+        winners: wList,
+        announcements: aList,
+        assets: astList,
+        sip_transactions: sipList
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    return ContentService.createTextOutput(JSON.stringify({
+      status: "SUCCESS",
+      message: "Google Apps Script Backend Active and Ready!"
+    })).setMimeType(ContentService.MimeType.JSON);
+
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({
+      status: "ERROR",
+      message: err.toString()
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function doPost(e) {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    ensureAll7SheetsExist(ss);
+
+    var rawData = "";
+    if (e && e.postData && e.postData.contents) {
+      rawData = e.postData.contents;
+    } else if (e && e.parameter && e.parameter.data) {
+      rawData = e.parameter.data;
+    }
+
+    if (!rawData) {
+      return ContentService.createTextOutput(JSON.stringify({
+        status: "ERROR",
+        message: "No data payload provided in request"
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    return processSyncData(ss, rawData);
+
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({
+      status: "ERROR",
+      message: err.toString()
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function processSyncData(ss, rawData) {
+  var json = JSON.parse(rawData);
+
+  // 1. Members Sheet
+  var mSheet = ss.getSheetByName("Members");
+  if (json.members && json.members.length > 0) {
+    var mData = mSheet.getDataRange().getValues();
+    var existingIds = {};
+    for (var i = 1; i < mData.length; i++) {
+      var idKey = String(mData[i][0] || "").trim().toLowerCase();
+      if (idKey) existingIds[idKey] = i + 1;
+    }
+
+    json.members.forEach(function(m) {
+      var mId = String(m.memberId || "").trim();
+      var idKey = mId.toLowerCase();
+      var targetRow = existingIds[idKey];
+      var rowValues = [
+        mId,
+        m.name || "",
+        m.mobile || "",
+        m.sponsorId || "",
+        m.joiningDate || "",
+        m.passwordPin || "12345",
+        m.status || "Active",
+        m.photoUri || ""
+      ];
+
+      if (targetRow) {
+        mSheet.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
+      } else {
+        mSheet.appendRow(rowValues);
+        existingIds[idKey] = mSheet.getLastRow();
+      }
+    });
+  }
+
+  // 2. Plans Sheet
+  var planSheet = ss.getSheetByName("Plans");
+  if (json.plans && json.plans.length > 0) {
+    var pData = planSheet.getDataRange().getValues();
+    var existingPIds = {};
+    for (var j = 1; j < pData.length; j++) {
+      if (pData[j][1] && pData[j][2]) {
+        var key = String(pData[j][1]).trim() + "_" + String(pData[j][2]).trim();
+        existingPIds[key] = j + 1;
+      }
+      if (pData[j][0]) {
+        existingPIds[String(pData[j][0]).trim()] = j + 1;
+      }
+    }
+
+    json.plans.forEach(function(p) {
+      var pId = String(p.planId || "").trim();
+      var mId = String(p.memberId || "").trim();
+      var pNum = String(p.planNumber || "").trim();
+      var pKey = mId + "_" + pNum;
+      var rowValues = [
+        pId,
+        p.memberId || "",
+        p.planNumber || 1,
+        p.monthlyAmount || 500,
+        p.durationMonths || 24,
+        p.startDate || "",
+        p.expectedCompletionDate || "",
+        p.status || "Active"
+      ];
+
+      var targetRow = existingPIds[pKey] || existingPIds[pId];
+      if (targetRow) {
+        planSheet.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
+      } else {
+        planSheet.appendRow(rowValues);
+        existingPIds[pKey] = planSheet.getLastRow();
+        existingPIds[pId] = planSheet.getLastRow();
+      }
+    });
+  }
+
+  // 3. Payments Sheet
+  var paySheet = ss.getSheetByName("Payments");
+  if (json.installments && json.installments.length > 0) {
+    var payData = paySheet.getDataRange().getValues();
+    var existingInstIds = {};
+    for (var k = 1; k < payData.length; k++) {
+      if (payData[k][1] && payData[k][2] && payData[k][3]) {
+        var instKey = String(payData[k][2]).trim() + "_" + String(payData[k][1]).trim() + "_" + String(payData[k][3]).trim();
+        existingInstIds[instKey] = k + 1;
+      }
+      if (payData[k][0]) {
+        existingInstIds[String(payData[k][0]).trim()] = k + 1;
+      }
+    }
+
+    json.installments.forEach(function(inst) {
+      var instId = String(inst.installmentId || "").trim();
+      var mId = String(inst.memberId || "").trim();
+      var pId = String(inst.planId || "").trim();
+      var mNum = String(inst.monthNumber || "").trim();
+      var instKey = mId + "_" + pId + "_" + mNum;
+      var rowValues = [
+        instId,
+        inst.planId || "",
+        inst.memberId || "",
+        inst.monthNumber || 1,
+        inst.dueDate || "",
+        inst.amount || 500,
+        inst.status || "Pending",
+        inst.paymentDate || "",
+        inst.transactionNumber || "",
+        inst.remarks || ""
+      ];
+
+      var targetRow = existingInstIds[instKey] || existingInstIds[instId];
+      if (targetRow) {
+        paySheet.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
+      } else {
+        paySheet.appendRow(rowValues);
+        existingInstIds[instKey] = paySheet.getLastRow();
+        existingInstIds[instId] = paySheet.getLastRow();
+      }
+    });
+  }
+
+  // 4. Winners Sheet
+  var winnerSheet = ss.getSheetByName("Winners");
+  if (json.winners && json.winners.length > 0) {
+    var wData = winnerSheet.getDataRange().getValues();
+    var existingWIdxs = {};
+    for (var wi = 1; wi < wData.length; wi++) {
+      var monthKey = String(wData[wi][2] || "").trim().toLowerCase();
+      if (monthKey) existingWIdxs[monthKey] = wi + 1;
+    }
+
+    json.winners.forEach(function(w, idx) {
+      var mKey = String(w.monthName || "").trim().toLowerCase();
+      var targetRow = existingWIdxs[mKey];
+      var rowValues = [
+        w.memberId || "",
+        w.name || "",
+        w.monthName || "",
+        w.prizeAmount || "₹12,000",
+        w.dateAnnounced || "",
+        w.remarks || "Committee Lucky Draw Winner",
+        idx === 0 ? "TRUE" : "FALSE"
+      ];
+
+      if (targetRow) {
+        winnerSheet.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
+      } else {
+        winnerSheet.appendRow(rowValues);
+        existingWIdxs[mKey] = winnerSheet.getLastRow();
+      }
+    });
+  }
+
+  // 5. Announcements Sheet
+  var annSheet = ss.getSheetByName("Announcements");
+  if (json.announcements && json.announcements.length > 0) {
+    var aData = annSheet.getDataRange().getValues();
+    var existingAIdxs = {};
+    for (var ai = 1; ai < aData.length; ai++) {
+      var aIdKey = String(aData[ai][0] || "").trim().toLowerCase();
+      var aTitleKey = String(aData[ai][1] || "").trim().toLowerCase();
+      if (aIdKey) existingAIdxs[aIdKey] = ai + 1;
+      if (aTitleKey) existingAIdxs[aTitleKey] = ai + 1;
+    }
+
+    json.announcements.forEach(function(ann) {
+      var idKey = String(ann.id || "").trim().toLowerCase();
+      var titleKey = String(ann.title || "").trim().toLowerCase();
+      var targetRow = existingAIdxs[idKey] || (titleKey ? existingAIdxs[titleKey] : null);
+      var rowValues = [
+        ann.id || "ANN_" + Date.now(),
+        ann.title || "",
+        ann.message || "",
+        ann.datePosted || "",
+        ann.category || "Notice",
+        ann.isActive === false ? "FALSE" : "TRUE",
+        ann.mustAcknowledgeOnLogin === false ? "FALSE" : "TRUE",
+        ann.author || "Qurratulain Committee"
+      ];
+
+      if (targetRow) {
+        annSheet.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
+      } else {
+        annSheet.appendRow(rowValues);
+        var newLast = annSheet.getLastRow();
+        if (idKey) existingAIdxs[idKey] = newLast;
+        if (titleKey) existingAIdxs[titleKey] = newLast;
+      }
+    });
+  }
+
+  // 6. Assets Sheet (Supports GOOGLEFINANCE formulas)
+  var assetSheet = ss.getSheetByName("Assets");
+  if (json.assets && json.assets.length > 0) {
+    var astData = assetSheet.getDataRange().getValues();
+    var existingAstIds = {};
+    for (var ai = 1; ai < astData.length; ai++) {
+      var aIdKey = String(astData[ai][0] || "").trim().toLowerCase();
+      var aNameKey = String(astData[ai][1] || "").trim().toLowerCase();
+      if (aIdKey) existingAstIds[aIdKey] = ai + 1;
+      if (aNameKey) existingAstIds[aNameKey] = ai + 1;
+    }
+
+    json.assets.forEach(function(a) {
+      var aIdKey = String(a.assetId || "").trim().toLowerCase();
+      var aNameKey = String(a.assetName || "").trim().toLowerCase();
+      var targetRow = existingAstIds[aIdKey] || existingAstIds[aNameKey];
+      var formula = String(a.googleFinanceFormula || "").trim();
+      var rowValues = [
+        a.assetId || ("AST_" + Date.now()),
+        a.assetName || "",
+        a.category || "General",
+        a.livePrice || 0.0,
+        formula,
+        a.tickerSymbol || "",
+        a.lastUpdated || ""
+      ];
+
+      if (targetRow) {
+        assetSheet.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
+        if (formula.indexOf("=") === 0) {
+          assetSheet.getRange(targetRow, 5).setFormula(formula);
+        }
+      } else {
+        assetSheet.appendRow(rowValues);
+        var newLastRow = assetSheet.getLastRow();
+        if (formula.indexOf("=") === 0) {
+          assetSheet.getRange(newLastRow, 5).setFormula(formula);
+        }
+        if (aIdKey) existingAstIds[aIdKey] = newLastRow;
+        if (aNameKey) existingAstIds[aNameKey] = newLastRow;
+      }
+    });
+  }
+
+  // 7. SIP Transactions Sheet
+  var sipSheet = ss.getSheetByName("SIP_Transactions");
+  if (json.sip_transactions && json.sip_transactions.length > 0) {
+    var sData = sipSheet.getDataRange().getValues();
+    var existingTxnIds = {};
+    for (var si = 1; si < sData.length; si++) {
+      var tIdKey = String(sData[si][0] || "").trim().toLowerCase();
+      if (tIdKey) existingTxnIds[tIdKey] = si + 1;
+    }
+
+    json.sip_transactions.forEach(function(st) {
+      var tIdKey = String(st.transactionId || "").trim().toLowerCase();
+      var targetRow = existingTxnIds[tIdKey];
+      var rowValues = [
+        st.transactionId || ("SIP_" + Date.now()),
+        st.memberId || "",
+        st.assetId || "",
+        st.type || "BUY",
+        st.amount || 0.0,
+        st.units || 0.0,
+        st.date || "",
+        st.remarks || ""
+      ];
+
+      if (targetRow) {
+        sipSheet.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
+      } else {
+        sipSheet.appendRow(rowValues);
+        var newLastRow = sipSheet.getLastRow();
+        if (tIdKey) existingTxnIds[tIdKey] = newLastRow;
+      }
+    });
+  }
+
+  return ContentService.createTextOutput(JSON.stringify({
+    status: "SUCCESS",
+    message: "All 7 Sheets updated successfully in Google Spreadsheet!"
+  })).setMimeType(ContentService.MimeType.JSON);
+}
+
+function ensureAll7SheetsExist(ss) {
+  getOrCreateSheet(ss, "Members", ["Member ID", "Name", "Mobile", "Sponsor ID", "Joining Date", "Password / PIN", "Status", "Photo URI"], "#D9EAD3");
+  getOrCreateSheet(ss, "Plans", ["Plan ID", "Member ID", "Plan #", "Monthly Amount", "Duration (Months)", "Start Date", "Expected Completion", "Status"], "#CFE2F3");
+  getOrCreateSheet(ss, "Payments", ["Installment ID", "Plan ID", "Member ID", "Month #", "Due Date", "Amount Paid", "Status", "Payment Date", "Txn Number", "Remarks"], "#FFF2CC");
+  getOrCreateSheet(ss, "Winners", ["Member ID", "Name", "Month", "Prize Amount", "Announced Date", "Remarks", "Is Active Winner"], "#FCE5CD");
+  getOrCreateSheet(ss, "Announcements", ["Announcement ID", "Title", "Message", "Date Posted", "Category", "Is Active", "Must Acknowledge", "Author"], "#EAD1DC");
+  getOrCreateSheet(ss, "Assets", ["Asset ID", "Asset Name", "Category", "Live Price (₹)", "GOOGLEFINANCE Formula", "Ticker Symbol", "Last Updated"], "#D0E0E3");
+  getOrCreateSheet(ss, "SIP_Transactions", ["Transaction ID", "Member ID", "Asset ID", "Type", "Amount (₹)", "Units", "Date", "Remarks"], "#E6B8AF");
+}
+
+function getOrCreateSheet(ss, name, headers, tabColor) {
+  var sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+  }
+  if (tabColor) {
+    try { sheet.setTabColor(tabColor); } catch(e) {}
+  }
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(headers);
+    var headerRange = sheet.getRange(1, 1, 1, headers.length);
+    headerRange.setFontWeight("bold");
+    headerRange.setBackground(tabColor || "#D9EAD3");
+    headerRange.setHorizontalAlignment("center");
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function findHeaderIndex(headers, aliases, defaultIdx) {
+  if (!headers || !headers.length) return defaultIdx;
+  for (var i = 0; i < headers.length; i++) {
+    var h = String(headers[i] || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    for (var a = 0; a < aliases.length; a++) {
+      if (h.indexOf(aliases[a].replace(/[^a-z0-9]/g, "")) !== -1) {
+        return i;
+      }
+    }
+  }
+  return defaultIdx;
+}
