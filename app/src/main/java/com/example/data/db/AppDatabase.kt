@@ -170,10 +170,10 @@ abstract class AppDatabase : RoomDatabase() {
             googleSheetConfigDao.insertOrUpdateConfig(
                 GoogleSheetConfigEntity(
                     id = 1,
-                    webAppUrl = "https://script.google.com/macros/s/AKfycbyq9r5DRSRjwxT4bL5eauRRDYr3hj1dY_7GbJFSpkw2DE8FhLFioRpWECOxLGgJT_fFqA/exec",
-                    sheetId = "12VexQ3OnH7MI6P4DpU8grRSsEVdgK_YF2Ee7_oYLQhI",
-                    autoSyncEnabled = true,
-                    lastSyncedAt = "Ready for Sync"
+                    webAppUrl = "",
+                    sheetId = "",
+                    autoSyncEnabled = false,
+                    lastSyncedAt = "Not configured"
                 )
             )
 

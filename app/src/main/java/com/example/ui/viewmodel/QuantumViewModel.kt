@@ -162,20 +162,21 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
 
-                val latestUrl = "https://script.google.com/macros/s/AKfycbyq9r5DRSRjwxT4bL5eauRRDYr3hj1dY_7GbJFSpkw2DE8FhLFioRpWECOxLGgJT_fFqA/exec"
                 val config = repository.googleSheetConfig.firstOrNull()
-                if (config == null || config.webAppUrl.isBlank() || config.webAppUrl.contains("AKfycbxoGneNATpyVyjjYL44Ot1O_5GjnmorrHt39tV5L1hR-9ZTLbZJsosUHzMc0WtUhPKXsA")) {
+                val legacyUrls = setOf(
+                    "https://script.google.com/macros/s/AKfycbyq9r5DRSRjwxT4bL5eauRRDYr3hj1dY_7GbJFSpkw2DE8FhLFioRpWECOxLGgJT_fFqA/exec",
+                    "https://script.google.com/macros/s/AKfycbxoGneNATpyVyjjYL44Ot1O_5GjnmorrHt39tV5L1hR-9ZTLbZJsosUHzMc0WtUhPKXsA/exec"
+                )
+                if (config != null && config.webAppUrl.trim() in legacyUrls) {
                     repository.saveGoogleSheetConfig(
-                        GoogleSheetConfigEntity(
-                            id = 1,
-                            webAppUrl = latestUrl,
-                            sheetId = config?.sheetId ?: "12VexQ3OnH7MI6P4DpU8grRSsEVdgK_YF2Ee7_oYLQhI",
-                            autoSyncEnabled = true,
-                            lastSyncedAt = "Auto-configured"
+                        config.copy(
+                            webAppUrl = "",
+                            sheetId = "",
+                            autoSyncEnabled = false,
+                            lastSyncedAt = "Not configured"
                         )
                     )
                 }
-                syncFromGoogleSheet()
             } catch (e: Exception) {
                 Log.e("QuantumViewModel", "Initial background sync error", e)
             }
@@ -1230,7 +1231,14 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val config = repository.googleSheetConfig.firstOrNull() ?: googleSheetConfig.value
             val targetUrl = config?.webAppUrl?.takeIf { it.isNotBlank() }
-                ?: "https://script.google.com/macros/s/AKfycbxoGneNATpyVyjjYL44Ot1O_5GjnmorrHt39tV5L1hR-9ZTLbZJsosUHzMc0WtUhPKXsA/exec"
+            if (targetUrl == null) {
+                _syncMessage.value = if (_language.value == "hi") {
+                    "⚠️ सही Google Sheet Web App URL सेट होने तक डेटा सिंक नहीं होगा।"
+                } else {
+                    "⚠️ Data was not synced. Configure the correct Google Sheet Web App URL first."
+                }
+                return@launch
+            }
 
             _isSyncing.value = true
             _syncMessage.value = "Connecting & syncing with Google Sheets..."
@@ -1852,17 +1860,11 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     fun refreshLiveMarketRates() {
         viewModelScope.launch(Dispatchers.IO) {
-            val currentAssets = repository.getAllAssetsDirect()
-            if (currentAssets.isEmpty()) return@launch
-            val today = java.text.SimpleDateFormat("dd-MM-yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
-            val updated = currentAssets.map { asset ->
-                val deltaPercent = (-15..25).random() / 1000.0 // -1.5% to +2.5% market variation
-                val newPrice = Math.max(1.0, Math.round(asset.livePrice * (1.0 + deltaPercent) * 100.0) / 100.0)
-                asset.copy(livePrice = newPrice, lastUpdated = today)
+            _syncMessage.value = if (_language.value == "hi") {
+                "⚠️ लाइव NAV केवल सही Google Sheet URL सेट होने पर refresh होगा।"
+            } else {
+                "⚠️ Live NAV cannot be refreshed until the correct Google Sheet URL is configured."
             }
-            repository.insertAssets(updated)
-            addAuditLog("Updated live market rates for ${updated.size} assets", "Financial")
-            triggerGoogleSheetsSync()
         }
     }
 
