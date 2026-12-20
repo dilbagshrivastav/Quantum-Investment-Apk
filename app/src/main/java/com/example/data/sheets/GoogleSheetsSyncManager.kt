@@ -222,6 +222,59 @@ class GoogleSheetsSyncManager {
         return null
     }
 
+    suspend fun deleteSheetRecord(
+        webAppUrl: String,
+        adminSessionToken: String,
+        recordType: String,
+        recordId: String
+    ): Result<String> = postAdminAction(webAppUrl, adminSessionToken, "DELETE_RECORD", JSONObject().apply {
+        put("recordType", recordType)
+        put("recordId", recordId)
+    })
+
+    suspend fun deleteMember(
+        webAppUrl: String,
+        adminSessionToken: String,
+        memberId: String
+    ): Result<String> = postAdminAction(webAppUrl, adminSessionToken, "DELETE_MEMBER", JSONObject().apply {
+        put("memberId", memberId)
+    })
+
+    private suspend fun postAdminAction(
+        webAppUrl: String,
+        adminSessionToken: String,
+        action: String,
+        fields: JSONObject
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val urlValidation = validateWebAppUrl(webAppUrl)
+        if (urlValidation != null) return@withContext Result.failure(Exception(urlValidation))
+        if (adminSessionToken.isBlank()) return@withContext Result.failure(Exception("Administrator sign-in required."))
+        try {
+            val payload = JSONObject(fields.toString()).apply {
+                put("action", action)
+                put("sessionToken", adminSessionToken)
+            }
+            val request = Request.Builder().url(webAppUrl.trim())
+                .header("Accept", "application/json")
+                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful || body.isBlank() || body.contains("<html", ignoreCase = true)) {
+                    return@withContext Result.failure(Exception("Google Sheets operation failed (HTTP ${response.code})."))
+                }
+                val json = JSONObject(body)
+                if (json.optString("status") != "SUCCESS") {
+                    return@withContext Result.failure(Exception(json.optString("message", "Google Sheets operation failed.")))
+                }
+                Result.success(json.optString("message", "Google Sheets record updated."))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Authenticated admin action failed: $action", e)
+            Result.failure(e)
+        }
+    }
+
     suspend fun syncWithGoogleSheets(
         webAppUrl: String,
         members: List<MemberEntity>,
