@@ -363,6 +363,18 @@ class GoogleSheetsSyncManager {
         JSONObject().put("trade", trade)
     )
 
+    suspend fun recordSchemeCommission(
+        webAppUrl: String, adminSessionToken: String, entry: JSONObject
+    ): Result<String> = postAdminAction(
+        webAppUrl, adminSessionToken, "RECORD_SCHEME_COMMISSION", JSONObject().put("entry", entry)
+    )
+
+    suspend fun paySchemeCommission(
+        webAppUrl: String, adminSessionToken: String, entry: JSONObject
+    ): Result<String> = postAdminAction(
+        webAppUrl, adminSessionToken, "PAY_SCHEME_COMMISSION", JSONObject().put("entry", entry)
+    )
+
     suspend fun saveSchemeRecord(
         webAppUrl: String,
         adminSessionToken: String,
