@@ -458,36 +458,27 @@ class GoogleSheetsSyncManager {
                 .addToUi();
             }
             
+            function menuInitSheets() {
+              var ss = SpreadsheetApp.getActiveSpreadsheet();
+              ensureAll7SheetsExist(ss);
+              ss.toast("All Quantum Investment sheets are ready.", "Quantum Investment", 5);
+            }
+            
+            function onOpen() {
+              SpreadsheetApp.getUi().createMenu("Quantum Investment")
+                .addItem("Set / Change Admin Login", "setQuantumAdminCredentials")
+                .addItem("Create / Verify All 7 Tabs", "menuInitSheets")
+                .addToUi();
+            }
+            
             function doGet(e) {
               try {
                 var ss = SpreadsheetApp.getActiveSpreadsheet();
                 ensureAll7SheetsExist(ss);
             
-                if (e && e.parameter && e.parameter.data) {
-                  var writePayload = JSON.parse(e.parameter.data);
-                  if (!isValidAdminSession(writePayload.sessionToken)) {
-                    return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Authenticated administrator session required."});
-                  }
-                  delete writePayload.sessionToken;
-                  return processSyncData(ss, JSON.stringify(writePayload));
-                }
-            
-                var action = e && e.parameter ? e.parameter.action : "";
-            
-                if (action === "initAllSheets") {
-                  ensureAll7SheetsExist(ss);
-                  return ContentService.createTextOutput(JSON.stringify({
-                    status: "SUCCESS",
-                    message: "All 7 sheets created and verified successfully in Google Spreadsheet!"
-                  })).setMimeType(ContentService.MimeType.JSON);
-                }
-            
-                if (action === "getAllData" || action === "getPayments" || action === "getData") {
-                  var token = e && e.parameter ? String(e.parameter.token || "") : "";
-                  if (!isValidAdminSession(token)) {
-                    return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
-                  }
-                  return getAllDataForAdmin(ss);
+                // All privileged reads and writes must use POST with a server-issued admin session.
+                if (e && e.parameter && (e.parameter.data || e.parameter.action)) {
+                  return jsonResponse({status:"ERROR", code:"POST_REQUIRED", message:"Use the authenticated POST endpoint."});
                 }
             
                 return ContentService.createTextOutput(JSON.stringify({
@@ -515,6 +506,11 @@ class GoogleSheetsSyncManager {
                 if (request.action === "AUTH_ADMIN") return authenticateAdmin(request);
                 if (!isValidAdminSession(request.sessionToken)) {
                   return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
+                }
+                if (request.action === "GET_ALL_DATA") return jsonResponse(getAllDataForAdmin(SpreadsheetApp.getActiveSpreadsheet()));
+                if (request.action === "INIT_ALL_SHEETS") {
+                  ensureAll7SheetsExist(SpreadsheetApp.getActiveSpreadsheet());
+                  return jsonResponse({status:"SUCCESS", message:"All 7 sheets created and verified successfully."});
                 }
                 if (request.action === "UPDATE_ADMIN_CREDENTIALS") return updateAdminCredentials(request);
                 if (request.action === "DELETE_MEMBER") return deleteMemberFromSheets(request);
@@ -991,8 +987,8 @@ class GoogleSheetsSyncManager {
                 sip_transactions:[]
               });
             }
-            
-            function processSyncData(ss, rawData) {
+
+function processSyncData(ss, rawData) {
               var json = JSON.parse(rawData);
             
               // 1. Members Sheet
