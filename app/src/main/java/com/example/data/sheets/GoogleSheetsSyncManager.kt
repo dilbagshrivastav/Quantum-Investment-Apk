@@ -172,6 +172,95 @@ class GoogleSheetsSyncManager {
         }
     }
 
+    suspend fun authenticateAdmin(
+        webAppUrl: String,
+        username: String,
+        password: String
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val urlValidation = validateWebAppUrl(webAppUrl)
+        if (urlValidation != null) return@withContext Result.failure(Exception(urlValidation))
+        if (username.isBlank() || password.isBlank()) return@withContext Result.failure(Exception("Admin username and password are required."))
+        try {
+            val payload = JSONObject().apply {
+                put("action", "AUTH_ADMIN")
+                put("username", username.trim())
+                put("password", password)
+            }
+            val request = Request.Builder().url(webAppUrl.trim())
+                .header("Accept", "application/json")
+                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful || body.isBlank() || body.contains("<html", ignoreCase = true)) {
+                    return@withContext Result.failure(Exception("Admin login service unavailable (HTTP ${response.code})."))
+                }
+                val json = JSONObject(body)
+                if (json.optString("status") != "SUCCESS" || json.optString("sessionToken").isBlank()) {
+                    return@withContext Result.failure(Exception(json.optString("message", "Admin login failed.")))
+                }
+                Result.success(json)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Server-side admin authentication failed", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateAdminCredentials(
+        webAppUrl: String,
+        adminSessionToken: String,
+        username: String,
+        password: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        if (username.trim().length < 3 || password.length < 10) {
+            return@withContext Result.failure(Exception("Admin username must be 3+ characters and password must be 10+ characters."))
+        }
+        postAdminAction(webAppUrl, adminSessionToken, "UPDATE_ADMIN_CREDENTIALS", JSONObject().apply {
+            put("username", username.trim())
+            put("password", password)
+        })
+    }
+
+    suspend fun changeMemberPin(
+        webAppUrl: String,
+        memberId: String,
+        currentPin: String,
+        newPin: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val urlValidation = validateWebAppUrl(webAppUrl)
+        if (urlValidation != null) return@withContext Result.failure(Exception(urlValidation))
+        if (memberId.isBlank() || currentPin.isBlank() || newPin.trim().length < 4) {
+            return@withContext Result.failure(Exception("Member ID, current PIN and new PIN (4+ characters) are required."))
+        }
+        try {
+            val payload = JSONObject().apply {
+                put("action", "CHANGE_MEMBER_PIN")
+                put("memberId", memberId.trim())
+                put("currentPin", currentPin.trim())
+                put("newPin", newPin.trim())
+            }
+            val request = Request.Builder().url(webAppUrl.trim())
+                .header("Accept", "application/json")
+                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful || body.isBlank() || body.contains("<html", ignoreCase = true)) {
+                    return@withContext Result.failure(Exception("PIN service unavailable (HTTP ${response.code})."))
+                }
+                val json = JSONObject(body)
+                if (json.optString("status") != "SUCCESS") {
+                    return@withContext Result.failure(Exception(json.optString("message", "PIN update failed.")))
+                }
+                Result.success(json.optString("message", "PIN updated."))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Member PIN change failed", e)
+            Result.failure(e)
+        }
+    }
+
     suspend fun authenticateMember(webAppUrl: String, identifier: String, pin: String): Result<JSONObject> = withContext(Dispatchers.IO) {
         val urlValidation = validateWebAppUrl(webAppUrl)
         if (urlValidation != null) return@withContext Result.failure(Exception(urlValidation))
