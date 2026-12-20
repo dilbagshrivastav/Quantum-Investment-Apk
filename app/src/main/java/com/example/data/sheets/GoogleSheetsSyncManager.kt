@@ -179,7 +179,7 @@ class GoogleSheetsSyncManager {
     ): Result<JSONObject> = withContext(Dispatchers.IO) {
         val urlValidation = validateWebAppUrl(webAppUrl)
         if (urlValidation != null) return@withContext Result.failure(Exception(urlValidation))
-        if (username.isBlank() || password.isBlank()) return@withContext Result.failure(Exception("Admin username and password are required."))
+        if (password.isBlank()) return@withContext Result.failure(Exception("Admin password is required."))
         try {
             val payload = JSONObject().apply {
                 put("action", "AUTH_ADMIN")
@@ -732,7 +732,7 @@ class GoogleSheetsSyncManager {
               if (attempts >= 5) return jsonResponse({status:"ERROR", message:"Too many admin login attempts. Try again in 15 minutes."});
               var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + ":" + password, Utilities.Charset.UTF_8);
               var suppliedHash = Utilities.base64Encode(digest);
-              if (username.toLowerCase() !== savedUser.toLowerCase() || suppliedHash !== savedHash) {
+              if (suppliedHash !== savedHash) {
                 cache.put(key, String(attempts + 1), 900);
                 return jsonResponse({status:"ERROR", message:"Invalid administrator username or password."});
               }
