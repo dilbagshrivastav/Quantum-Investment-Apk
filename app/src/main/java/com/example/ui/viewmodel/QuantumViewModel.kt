@@ -983,9 +983,9 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun activateNewPlan(memberId: String, startDate: String, onComplete: () -> Unit) {
+    fun activateNewPlan(memberId: String, startDate: String, monthlyAmount: Double = 500.0, durationMonths: Int = 24, onComplete: () -> Unit) {
         viewModelScope.launch {
-            repository.activateNewPlanForMember(memberId, startDate)
+            repository.activateNewPlanForMember(memberId, startDate, monthlyAmount, durationMonths)
             val url = googleSheetConfig.value?.webAppUrl ?: ""
             if (url.isNotBlank()) {
                 _syncMessage.value = "New plan activated for $memberId! Syncing..."
