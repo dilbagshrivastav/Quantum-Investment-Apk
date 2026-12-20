@@ -316,11 +316,12 @@ fun StatCard(
     value: String,
     icon: ImageVector,
     color: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
 ) {
     Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = SlateSurface),
+        modifier = if (onClick != null) modifier.clickable(onClick = onClick) else modifier,
+        colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.13f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         shape = RoundedCornerShape(16.dp)
     ) {
@@ -348,8 +349,8 @@ fun StatCard(
                     text = value,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = NavyPrimary,
-                    fontSize = 17.sp,
+                    color = color,
+                    fontSize = 19.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
