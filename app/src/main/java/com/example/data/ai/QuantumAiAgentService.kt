@@ -368,17 +368,18 @@ class QuantumAiAgentService(
             if (name.isBlank()) name = "Member ${System.currentTimeMillis().toString().takeLast(4)}"
 
             return try {
+                val generatedPin = (100000 + java.security.SecureRandom().nextInt(900000)).toString()
                 val memberId = repository.registerMember(
                     name = name,
                     mobile = mobile,
                     sponsorId = null,
-                    passwordPin = (100000 + java.security.SecureRandom().nextInt(900000)).toString(),
+                    passwordPin = generatedPin,
                     customMemberId = customId
                 )
                 onActionExecuted?.invoke("Added Member $name ($memberId)")
                 AgentActionResult.Success(
-                    if (isHindi) "✅ नया सदस्य सफलतापूर्वक जोड़ा गया!\n• नाम: $name\n• आईडी: $memberId\n• मोबाइल: ${mobile.ifBlank { "N/A" }}\n• 24 माह का ₹500 प्लान #1 स्वतः सक्रिय हो गया।"
-                    else "✅ Member added successfully!\n• Name: $name\n• ID: $memberId\n• Mobile: ${mobile.ifBlank { "N/A" }}\n• 24-Month ₹500 Plan #1 activated.",
+                    if (isHindi) "✅ नया सदस्य सफलतापूर्वक जोड़ा गया!\n• नाम: $name\n• आईडी: $memberId\n• अस्थायी PIN: $generatedPin\n• मोबाइल: ${mobile.ifBlank { "N/A" }}\n• 24 माह का ₹500 प्लान #1 स्वतः सक्रिय हो गया।"
+                    else "✅ Member added successfully!\n• Name: $name\n• ID: $memberId\n• Temporary PIN: $generatedPin\n• Mobile: ${mobile.ifBlank { "N/A" }}\n• 24-Month ₹500 Plan #1 activated.",
                     "➕ Member Added: $memberId"
                 )
             } catch (e: Exception) {
