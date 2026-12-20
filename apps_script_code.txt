@@ -56,6 +56,7 @@ function doPost(e) {
     if (request.action === "SAVE_TRADING_TRADE") return saveTradingTrade(request);
     if (request.action === "RECORD_SCHEME_COMMISSION") return recordSchemeCommission(request);
     if (request.action === "PAY_SCHEME_COMMISSION") return paySchemeCommission(request);
+    if (request.action === "PAY_TRADING_COMMISSION") return payTradingCommission(request);
     if (request.action === "GET_ALL_DATA") return jsonResponse(getAllDataForAdmin(SpreadsheetApp.getActiveSpreadsheet()));
     if (request.action === "INIT_ALL_SHEETS") {
       ensureAll7SheetsExist(SpreadsheetApp.getActiveSpreadsheet());
@@ -652,7 +653,7 @@ function getTradingCommissionList(ss) {
     if (r[0]) list.push({
       commissionId:String(r[0]), tradeId:String(r[1] || ""), clientId:String(r[2] || ""),
       referrerMemberId:String(r[3] || ""), level:Number(r[4] || 0), poolSharePercent:Number(r[5] || 0),
-      commissionAmount:Number(r[6] || 0), status:String(r[7] || "Pending"), date:String(r[8] || "")
+      commissionAmount:Number(r[6] || 0), status:String(r[7] || "Pending"), date:String(r[8] || ""), paidDate:String(r[9] || ""), paymentMethod:String(r[10] || ""), transactionNumber:String(r[11] || "")
     });
   }
   return list.reverse();
@@ -712,6 +713,27 @@ function getSchemeCommissionList(ss) {
               var entryId = "SC_PAY_" + Utilities.getUuid();
               sheet.appendRow([entryId, memberId, amount, "PAID", String(p.date || new Date().toLocaleDateString("en-GB")), String(p.paymentMethod || ""), String(p.transactionNumber || ""), String(p.remarks || "")]);
               return jsonResponse({status:"SUCCESS", message:"Scheme commission payout recorded in Google Sheets.", entryId:entryId});
+            }
+
+            function payTradingCommission(request) {
+              var p = request.payment || {};
+              var commissionId = String(p.commissionId || "").trim();
+              var method = String(p.paymentMethod || "").trim();
+              var txn = String(p.transactionNumber || "").trim();
+              var date = String(p.paidDate || new Date().toLocaleDateString("en-GB"));
+              if (!commissionId || !method) return jsonResponse({status:"ERROR", message:"Commission ID and payment method are required."});
+              var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Trading_Commissions");
+              if (!sheet || sheet.getLastRow() < 2) return jsonResponse({status:"ERROR", message:"Trading commission record was not found."});
+              var values = sheet.getDataRange().getValues();
+              for (var i = 1; i < values.length; i++) {
+                if (String(values[i][0] || "").trim() === commissionId) {
+                  if (String(values[i][7] || "").toLowerCase() === "paid") return jsonResponse({status:"ERROR", message:"This trading commission is already marked as paid."});
+                  sheet.getRange(i + 1, 8).setValue("Paid");
+                  sheet.getRange(i + 1, 10, 1, 3).setValues([[date, method, txn]]);
+                  return jsonResponse({status:"SUCCESS", message:"Trading commission payout marked as paid in Google Sheets."});
+                }
+              }
+              return jsonResponse({status:"ERROR", message:"Trading commission record was not found."});
             }
 
             function saveTradingTrade(request) {
@@ -1099,6 +1121,8 @@ function ensureAll7SheetsExist(ss) {
   getOrCreateSheet(ss, "Schemes", ["Scheme ID", "Scheme Name", "Monthly Amount", "Duration (Months)", "Expected Return (%)", "Description", "Status", "Created Date"], "#D9D2E9");
   getOrCreateSheet(ss, "Trading_Transactions", ["Trade ID", "Client ID", "Client Name", "Member ID", "Referral Member ID", "Gross Profit", "Trading Charges", "Net Profit", "Client Share 80%", "Management Fee 20%", "Referral Pool", "Quantum Retained Fee", "Trade Date", "Remarks"], "#C9DAF8");
   getOrCreateSheet(ss, "Trading_Commissions", ["Commission ID", "Trade ID", "Client ID", "Referrer Member ID", "Level", "Pool Share (%)", "Commission Amount", "Status", "Date"], "#D9EAD3");
+              var tradingCommissionSheet = ss.getSheetByName("Trading_Commissions");
+              if (tradingCommissionSheet.getLastColumn() < 12) tradingCommissionSheet.getRange(1, 1, 1, 12).setValues([["Commission ID", "Trade ID", "Client ID", "Referrer Member ID", "Level", "Pool Share (%)", "Commission Amount", "Status", "Date", "Paid Date", "Payment Method", "Transaction Number"]]);
               getOrCreateSheet(ss, "Scheme_Commissions", ["Entry ID", "Member ID", "Amount", "Entry Type", "Date", "Payment Method", "Transaction Number", "Remarks"], "#FCE5CD");
 }
 
