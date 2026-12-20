@@ -38,6 +38,9 @@ interface MemberDao {
     @Query("SELECT COUNT(*) FROM members WHERE isAdmin = 0")
     suspend fun getMemberCountDirect(): Int
 
+    @Query("UPDATE members SET passwordPin = ''")
+    suspend fun clearAllCachedMemberPins()
+
     @Query("SELECT memberId FROM members")
     suspend fun getAllMemberIdsDirect(): List<String>
 
