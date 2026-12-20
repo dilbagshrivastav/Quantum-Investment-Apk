@@ -616,6 +616,7 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                             )
 
                             10 -> AdminTradingScreen(
+                                members = allMembers,
                                 trades = tradingTrades,
                                 commissions = tradingCommissions,
                                 language = language,
