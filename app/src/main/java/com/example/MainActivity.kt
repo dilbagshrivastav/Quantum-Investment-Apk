@@ -86,6 +86,7 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
     val allInstallments by viewModel.allInstallments.collectAsStateWithLifecycle()
     val agentMessages by viewModel.agentMessages.collectAsStateWithLifecycle()
     val isAgentThinking by viewModel.isAgentThinking.collectAsStateWithLifecycle()
+    val loginSheetConfig by viewModel.googleSheetConfig.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
         viewModel.initAgentWelcomeMessage()
@@ -129,6 +130,8 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
             onLoginWithFirebaseEmail = { email, pass, isSignUp -> viewModel.loginWithFirebaseEmail(email, pass, isSignUp) },
             onLoginWithGoogleCredentialManager = { context -> viewModel.loginWithGoogleCredentialManager(context) },
             onLoginAdmin = { user, pass -> viewModel.loginAdmin(user, pass) },
+            sheetUrl = loginSheetConfig?.webAppUrl.orEmpty(),
+            onUpdateSheetUrl = { viewModel.updateGoogleSheetUrl(it) },
             onClearError = { viewModel.clearLoginError() }
         )
     } else {
