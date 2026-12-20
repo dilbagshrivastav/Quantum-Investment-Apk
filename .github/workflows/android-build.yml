@@ -50,6 +50,5 @@ jobs:
           retention-days: 7
 
       - name: Run unit tests
-        continue-on-error: true
         timeout-minutes: 5
         run: gradle testDebugUnitTest --tests com.example.ExampleUnitTest
