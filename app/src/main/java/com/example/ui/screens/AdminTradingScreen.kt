@@ -23,7 +23,8 @@ fun AdminTradingScreen(
     trades: List<TradingTradeModel>,
     commissions: List<TradingCommissionModel>,
     language: String,
-    onSaveTrade: (String, String, String, String, Double, Double, String, String, (Boolean, String) -> Unit) -> Unit
+    onSaveTrade: (String, String, String, String, Double, Double, String, String, (Boolean, String) -> Unit) -> Unit,
+    onPayCommission: (String, String, String, String, (Boolean, String) -> Unit) -> Unit
 ) {
     val hi = language == "hi"
     val eligibleMembers = members.filter { !it.isAdmin }
@@ -34,6 +35,10 @@ fun AdminTradingScreen(
     var remarks by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var commissionToPay by remember { mutableStateOf<TradingCommissionModel?>(null) }
+    var payoutMethod by remember { mutableStateOf("UPI") }
+    var payoutReference by remember { mutableStateOf("") }
+    var payoutMessage by remember { mutableStateOf<String?>(null) }
     val grossValue = gross.toDoubleOrNull() ?: 0.0
     val net = grossValue.coerceAtLeast(0.0)
     val fmt = NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply { maximumFractionDigits = 0 }
@@ -111,15 +116,56 @@ fun AdminTradingScreen(
                     SplitRow(if (hi) "मैनेजमेंट फीस" else "Management fee", fmt.format(trade.managementFee))
                     SplitRow(if (hi) "रेफरल पूल" else "Referral pool", fmt.format(trade.referralPool))
                     commissions.filter { it.tradeId == trade.tradeId }.forEach { commission ->
-                        SplitRow(
-                            (if (hi) "लेवल " else "Level ") + commission.level + " · " + commission.referrerMemberId,
-                            fmt.format(commission.commissionAmount)
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            SplitRow(
+                                (if (hi) "लेवल " else "Level ") + commission.level + " · " + commission.referrerMemberId,
+                                fmt.format(commission.commissionAmount)
+                            )
+                            Text(
+                                "${if (hi) "स्थिति" else "Status"}: ${commission.status}${if (commission.paidDate.isNotBlank()) " • ${commission.paidDate}" else ""}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (!commission.status.equals("Paid", true)) {
+                                OutlinedButton(onClick = { commissionToPay = commission; payoutReference = ""; payoutMessage = null }) {
+                                    Text(if (hi) "कमीशन भुगतान दर्ज करें" else "Record commission payout")
+                                }
+                            } else {
+                                Text("${commission.paymentMethod} ${commission.transactionNumber}", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                     }
                     SplitRow(if (hi) "Quantum के पास" else "Retained by Quantum", fmt.format(trade.quantumRetainedFee))
                 }
             }
         }
+    }
+
+    val payingCommission = commissionToPay
+    if (payingCommission != null) {
+        AlertDialog(
+            onDismissRequest = { commissionToPay = null },
+            title = { Text(if (hi) "ट्रेडिंग कमीशन भुगतान" else "Pay Trading Commission") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Level ${payingCommission.level} • ${payingCommission.referrerMemberId}")
+                    Text(fmt.format(payingCommission.commissionAmount), fontWeight = FontWeight.Bold)
+                    OutlinedTextField(payoutMethod, { payoutMethod = it }, label = { Text(if (hi) "भुगतान माध्यम" else "Payment method") }, singleLine = true)
+                    OutlinedTextField(payoutReference, { payoutReference = it }, label = { Text(if (hi) "UPI / बैंक रेफरेंस" else "UPI / bank reference") }, singleLine = true)
+                    if (payoutMessage != null) Text(payoutMessage!!, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val date = java.text.SimpleDateFormat("dd-MM-yyyy", Locale.getDefault()).format(java.util.Date())
+                    onPayCommission(payingCommission.commissionId, payoutMethod, payoutReference, date) { ok, msg ->
+                        payoutMessage = msg
+                        if (ok) commissionToPay = null
+                    }
+                }, enabled = payoutMethod.isNotBlank()) { Text(if (hi) "भुगतान सेव करें" else "Save payout") }
+            },
+            dismissButton = { TextButton(onClick = { commissionToPay = null }) { Text(if (hi) "रद्द करें" else "Cancel") } }
+        )
     }
 }
 
