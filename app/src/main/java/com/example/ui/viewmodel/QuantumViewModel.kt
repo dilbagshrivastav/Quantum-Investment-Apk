@@ -274,11 +274,11 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private suspend fun saveWinnerToSheet(winner: WinnerModel, setActive: Boolean): Result<String> {
+    private suspend fun saveWinnerToSheet(winner: WinnerModel, setActive: Boolean, originalMonthName: String = ""): Result<String> {
         val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
         val token = prefs.getString("admin_session_token", "").orEmpty()
         val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
-        return syncManager.saveWinnerRecord(url, token, winner, setActive)
+        return syncManager.saveWinnerRecord(url, token, winner, setActive, originalMonthName)
     }
 
     fun saveTradingTrade(
@@ -349,7 +349,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     ) {
         viewModelScope.launch {
             val makeActive = setAsActive || _thisMonthWinner.value?.monthName.equals(originalMonthName, ignoreCase = true)
-            val result = saveWinnerToSheet(updatedWinner, makeActive)
+            val result = saveWinnerToSheet(updatedWinner, makeActive, originalMonthName)
             if (result.isFailure) {
                 _syncMessage.value = result.exceptionOrNull()?.message ?: "Winner update failed."
                 return@launch
