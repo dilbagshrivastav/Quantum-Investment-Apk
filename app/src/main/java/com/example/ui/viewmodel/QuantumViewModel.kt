@@ -1003,9 +1003,25 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun updateGoogleSheetUrl(url: String) {
+        val normalizedUrl = url.trim()
+        val validUrl = normalizedUrl.startsWith("https://script.google.com/macros/s/") &&
+            normalizedUrl.endsWith("/exec")
+        if (!validUrl) {
+            _loginError.value = if (_language.value == "hi") {
+                "कृपया सही Apps Script Web App URL डालें, जो /exec पर समाप्त हो।"
+            } else {
+                "Enter a valid Apps Script Web App URL ending in /exec."
+            }
+            return
+        }
         viewModelScope.launch {
-            val existing = googleSheetConfig.value ?: GoogleSheetConfigEntity()
-            repository.saveGoogleSheetConfig(existing.copy(webAppUrl = url))
+            val existing = repository.googleSheetConfig.firstOrNull() ?: GoogleSheetConfigEntity()
+            repository.saveGoogleSheetConfig(existing.copy(webAppUrl = normalizedUrl))
+            _loginError.value = if (_language.value == "hi") {
+                "Google Sheet URL सेव हो गया। अब एडमिन लॉगिन करें।"
+            } else {
+                "Google Sheet URL saved. You can now sign in as admin."
+            }
         }
     }
 
