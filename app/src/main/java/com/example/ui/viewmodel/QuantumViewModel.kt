@@ -86,10 +86,10 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     val showLoginAnnouncementDialog: StateFlow<Boolean> = _showLoginAnnouncementDialog.asStateFlow()
 
     // Admin Credentials State
-    private val _adminUsername = MutableStateFlow("admin")
+    private val _adminUsername = MutableStateFlow("")
     val adminUsername: StateFlow<String> = _adminUsername.asStateFlow()
 
-    private val _adminPassword = MutableStateFlow("admin123")
+    private val _adminPassword = MutableStateFlow("")
     val adminPassword: StateFlow<String> = _adminPassword.asStateFlow()
 
     init {
@@ -100,68 +100,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         // Auto-sync with Google Sheet on startup if configured and ensure members exist
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                // Ensure initial members and admin exist if database is currently empty
-                val existingMembers = repository.getAllMembersDirect()
-                if (existingMembers.isEmpty() || existingMembers.none { !it.isAdmin }) {
-                    val initialMembers = listOf(
-                        MemberEntity("QI1001", "Aarav Sharma", "9876543210", null, "01-01-2026", "12345", false, "Active"),
-                        MemberEntity("QI1002", "Priya Patel", "9876543211", "QI1001", "05-01-2026", "12345", false, "Active"),
-                        MemberEntity("QI1003", "Rahul Verma", "9876543212", "QI1001", "10-01-2026", "12345", false, "Active"),
-                        MemberEntity("QI1004", "Sneha Singh", "9876543213", "QI1002", "15-01-2026", "12345", false, "Active"),
-                        MemberEntity("QI1005", "Ramesh Kumar", "9876543214", "QI1002", "20-01-2026", "12345", false, "Active"),
-                        MemberEntity("QI1006", "Mohammad Farooq", "9876543215", "QI1003", "25-01-2026", "12345", false, "Active")
-                    )
-                    initialMembers.forEach { repository.insertMemberDirect(it) }
-
-                    var planIdCounter = 1L
-                    var installmentIdCounter = 1L
-                    initialMembers.forEach { m ->
-                        val plan = PlanEntity(
-                            planId = planIdCounter,
-                            memberId = m.memberId,
-                            planNumber = 1,
-                            monthlyAmount = 500.0,
-                            durationMonths = 24,
-                            startDate = "01-01-2026",
-                            expectedCompletionDate = "01-12-2027",
-                            status = "Active"
-                        )
-                        repository.insertPlanDirect(plan)
-
-                        val installments = mutableListOf<InstallmentEntity>()
-                        val months = listOf("Jan 2026", "Feb 2026", "Mar 2026", "Apr 2026", "May 2026", "Jun 2026", "Jul 2026", "Aug 2026", "Sep 2026", "Oct 2026", "Nov 2026", "Dec 2026")
-                        for (monthIdx in 1..24) {
-                            val mName = if (monthIdx <= 12) months[monthIdx - 1] else "Month $monthIdx"
-                            val isPaid = monthIdx <= 7
-                            val isCurrentMonth = monthIdx == 8
-                            val status = when {
-                                isPaid -> "Paid"
-                                isCurrentMonth -> "Due"
-                                else -> "Upcoming"
-                            }
-                            val payDate = if (isPaid) "05-0${monthIdx}-2026" else null
-                            val txnNo = if (isPaid) "TXN_${m.memberId}_M$monthIdx" else null
-
-                            installments.add(
-                                InstallmentEntity(
-                                    installmentId = installmentIdCounter++,
-                                    planId = planIdCounter,
-                                    memberId = m.memberId,
-                                    monthNumber = monthIdx,
-                                    dueDate = "10-$mName",
-                                    amount = 500.0,
-                                    status = status,
-                                    paymentDate = payDate,
-                                    transactionNumber = txnNo,
-                                    remarks = if (isPaid) "Paid via UPI / Cash" else ""
-                                )
-                            )
-                        }
-                        repository.insertInstallmentsDirect(installments)
-                        planIdCounter++
-                    }
-                }
-
+                // Production member and payment records are loaded only from Google Sheets.
                 val latestUrl = "https://script.google.com/macros/s/AKfycbyq9r5DRSRjwxT4bL5eauRRDYr3hj1dY_7GbJFSpkw2DE8FhLFioRpWECOxLGgJT_fFqA/exec"
                 val config = repository.googleSheetConfig.firstOrNull()
                 if (config == null || config.webAppUrl.isBlank() || config.webAppUrl.contains("AKfycbxoGneNATpyVyjjYL44Ot1O_5GjnmorrHt39tV5L1hR-9ZTLbZJsosUHzMc0WtUhPKXsA")) {
@@ -185,8 +124,8 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     private fun loadSavedAdminCredentials() {
         try {
             val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
-            val savedUser = prefs.getString("admin_username", "admin") ?: "admin"
-            val savedPass = prefs.getString("admin_password", "admin123") ?: "admin123"
+            val savedUser = prefs.getString("admin_username", "") ?: ""
+            val savedPass = prefs.getString("admin_password", "") ?: ""
             _adminUsername.value = savedUser
             _adminPassword.value = savedPass
         } catch (e: Exception) {
@@ -626,7 +565,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
             val savedAdminPass = prefs.getString("admin_password", _adminPassword.value) ?: _adminPassword.value
             val adminFromDb = repository.getMemberDirect("ADMIN001")
             val expectedUser = if (savedAdminUser.isNotBlank()) savedAdminUser else (adminFromDb?.name ?: "admin")
-            val expectedPass = if (savedAdminPass.isNotBlank()) savedAdminPass else (adminFromDb?.passwordPin ?: "admin123")
+            val expectedPass = if (savedAdminPass.isNotBlank()) savedAdminPass else (adminFromDb?.passwordPin?.trim().orEmpty())
 
             val isExplicitAdminUser = identifier.equals(expectedUser, ignoreCase = true) ||
                     (expectedUser.equals("admin", ignoreCase = true) && (identifier.equals("admin001", ignoreCase = true) || identifier.equals("admin", ignoreCase = true)))
@@ -654,8 +593,8 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
             }
 
             if (member != null) {
-                val expectedPin = member.passwordPin.ifBlank { "12345" }
-                if (pin == expectedPin || pin == "12345" || pin == "1234" || expectedPin.isBlank()) {
+                val expectedPin = member.passwordPin.trim()
+                if (expectedPin.isNotEmpty() && pin == expectedPin) {
                     _currentUser.value = member
                     _isAdminLoggedIn.value = false // Member login strictly opens member portal
                     _loginError.value = null
@@ -707,8 +646,8 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 }
 
                 if (member != null) {
-                    val expectedPin = member.passwordPin.ifBlank { "12345" }
-                    if (pin == expectedPin || pin == "12345" || pin == "1234") {
+                    val expectedPin = member.passwordPin.trim()
+                    if (expectedPin.isNotEmpty() && pin == expectedPin) {
                         _currentUser.value = member
                         _isAdminLoggedIn.value = false
                         _loginError.value = null
@@ -810,7 +749,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
             val adminFromDb = repository.getMemberDirect("ADMIN001")
             val expectedUser = if (savedUsername.isNotBlank()) savedUsername else (adminFromDb?.name ?: "admin")
-            val expectedPass = if (savedPassword.isNotBlank()) savedPassword else (adminFromDb?.passwordPin ?: "admin123")
+            val expectedPass = if (savedPassword.isNotBlank()) savedPassword else (adminFromDb?.passwordPin?.trim().orEmpty())
 
             val isValidUser = user.equals(expectedUser, ignoreCase = true) || 
                               (expectedUser.equals("admin", ignoreCase = true) && user.equals("admin001", ignoreCase = true))
@@ -930,8 +869,8 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 return@launch
             }
 
-            val expectedCurrent = member.passwordPin.ifBlank { "12345" }
-            if (curr != expectedCurrent && curr != "12345" && curr != "1234") {
+            val expectedCurrent = member.passwordPin.trim()
+            if (curr != expectedCurrent) {
                 onResult(false, if (_language.value == "hi") "वर्तमान पासवर्ड/PIN गलत है।" else "Current Password / PIN is incorrect.")
                 return@launch
             }
