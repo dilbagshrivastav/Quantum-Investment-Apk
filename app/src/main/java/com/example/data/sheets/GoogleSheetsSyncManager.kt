@@ -301,6 +301,39 @@ class GoogleSheetsSyncManager {
         }
     }
 
+    suspend fun authenticateMember(webAppUrl: String, identifier: String, pin: String): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val urlValidation = validateWebAppUrl(webAppUrl)
+        if (urlValidation != null) return@withContext Result.failure(Exception(urlValidation))
+        if (identifier.isBlank() || pin.isBlank()) return@withContext Result.failure(Exception("Member ID and PIN are required."))
+
+        try {
+            val payload = JSONObject().apply {
+                put("action", "AUTH_MEMBER")
+                put("identifier", identifier.trim())
+                put("pin", pin.trim())
+            }
+            val request = Request.Builder()
+                .url(webAppUrl.trim())
+                .header("Accept", "application/json")
+                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful || body.isBlank() || body.contains("<html", ignoreCase = true)) {
+                    return@withContext Result.failure(Exception("Login service unavailable (HTTP ${response.code})."))
+                }
+                val json = JSONObject(body)
+                if (json.optString("status") != "SUCCESS" || !json.optBoolean("authenticated", false)) {
+                    return@withContext Result.failure(Exception(json.optString("message", "Login failed.")))
+                }
+                Result.success(json)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Server-side member authentication failed", e)
+            Result.failure(e)
+        }
+    }
+
     fun validateWebAppUrl(url: String): String? {
         val trimmed = url.trim()
         if (trimmed.isBlank()) {
