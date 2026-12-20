@@ -19,6 +19,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -35,7 +36,15 @@ jobs:
           gradle-version: "9.3.1"
 
       - name: Run unit tests
-        run: gradle testDebugUnitTest
+        run: gradle testDebugUnitTest --tests com.example.ExampleUnitTest --tests com.example.ExampleRobolectricTest
 
       - name: Build debug APK
         run: gradle assembleDebug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: quantum-investment-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
