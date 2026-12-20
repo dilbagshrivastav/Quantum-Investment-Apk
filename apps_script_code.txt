@@ -54,6 +54,8 @@ function doPost(e) {
     if (request.action === "UPSERT_WINNER") return upsertWinnerRecord(request);
     if (request.action === "UPSERT_SCHEME") return upsertSchemeRecord(request);
     if (request.action === "SAVE_TRADING_TRADE") return saveTradingTrade(request);
+    if (request.action === "RECORD_SCHEME_COMMISSION") return recordSchemeCommission(request);
+    if (request.action === "PAY_SCHEME_COMMISSION") return paySchemeCommission(request);
     if (request.action === "GET_ALL_DATA") return jsonResponse(getAllDataForAdmin(SpreadsheetApp.getActiveSpreadsheet()));
     if (request.action === "INIT_ALL_SHEETS") {
       ensureAll7SheetsExist(SpreadsheetApp.getActiveSpreadsheet());
@@ -454,7 +456,8 @@ function getAllDataForAdmin(ss) {
         sip_transactions: sipList,
         schemes: getSchemeList(ss),
         tradingTrades: getTradingTradeList(ss),
-        tradingCommissions: getTradingCommissionList(ss)
+        tradingCommissions: getTradingCommissionList(ss),
+                    schemeCommissions: getSchemeCommissionList(ss)
       };
 }
 
@@ -655,7 +658,59 @@ function getTradingCommissionList(ss) {
   return list.reverse();
 }
 
-function saveTradingTrade(request) {
+function getSchemeCommissionList(ss) {
+              var sheet = ss.getSheetByName("Scheme_Commissions");
+              var values = sheet ? sheet.getDataRange().getValues() : [];
+              var list = [];
+              for (var i = 1; i < values.length; i++) {
+                var r = values[i];
+                if (r[0]) list.push({
+                  entryId:String(r[0]), memberId:String(r[1] || ""), amount:Number(r[2] || 0),
+                  entryType:String(r[3] || ""), date:String(r[4] || ""),
+                  paymentMethod:String(r[5] || ""), transactionNumber:String(r[6] || ""), remarks:String(r[7] || "")
+                });
+              }
+              return list.reverse();
+            }
+
+            function recordSchemeCommission(request) {
+              var p = request.entry || {};
+              var memberId = String(p.memberId || "").trim();
+              var amount = Number(p.amount);
+              if (!memberId || !isFinite(amount) || amount <= 0) return jsonResponse({status:"ERROR", message:"Member ID and a positive earned commission amount are required."});
+              var ss = SpreadsheetApp.getActiveSpreadsheet();
+              ensureAll7SheetsExist(ss);
+              if (!findMemberById(ss, memberId)) return jsonResponse({status:"ERROR", message:"Member ID was not found in the Members sheet."});
+              var sheet = ss.getSheetByName("Scheme_Commissions");
+              var entryId = "SC_EARN_" + Utilities.getUuid();
+              sheet.appendRow([entryId, memberId, amount, "EARNED", String(p.date || new Date().toLocaleDateString("en-GB")), "", "", String(p.remarks || "")]);
+              return jsonResponse({status:"SUCCESS", message:"Scheme commission earned entry saved.", entryId:entryId});
+            }
+
+            function paySchemeCommission(request) {
+              var p = request.entry || {};
+              var memberId = String(p.memberId || "").trim();
+              var amount = Number(p.amount);
+              if (!memberId || !isFinite(amount) || amount <= 0) return jsonResponse({status:"ERROR", message:"Member ID and a positive payout amount are required."});
+              var ss = SpreadsheetApp.getActiveSpreadsheet();
+              ensureAll7SheetsExist(ss);
+              var sheet = ss.getSheetByName("Scheme_Commissions");
+              var rows = sheet.getDataRange().getValues();
+              var earned = 0, paid = 0;
+              for (var i = 1; i < rows.length; i++) {
+                if (String(rows[i][1] || "").trim() === memberId) {
+                  if (String(rows[i][3] || "").toUpperCase() === "EARNED") earned += Number(rows[i][2] || 0);
+                  if (String(rows[i][3] || "").toUpperCase() === "PAID") paid += Number(rows[i][2] || 0);
+                }
+              }
+              var pending = earned - paid;
+              if (amount > pending + 0.0001) return jsonResponse({status:"ERROR", message:"Payout exceeds the pending scheme commission balance of " + pending + "."});
+              var entryId = "SC_PAY_" + Utilities.getUuid();
+              sheet.appendRow([entryId, memberId, amount, "PAID", String(p.date || new Date().toLocaleDateString("en-GB")), String(p.paymentMethod || ""), String(p.transactionNumber || ""), String(p.remarks || "")]);
+              return jsonResponse({status:"SUCCESS", message:"Scheme commission payout recorded in Google Sheets.", entryId:entryId});
+            }
+
+            function saveTradingTrade(request) {
   var t = request.trade || {};
   var clientId = String(t.clientId || "").trim();
   var clientName = String(t.clientName || "").trim();
@@ -1040,6 +1095,7 @@ function ensureAll7SheetsExist(ss) {
   getOrCreateSheet(ss, "Schemes", ["Scheme ID", "Scheme Name", "Monthly Amount", "Duration (Months)", "Expected Return (%)", "Description", "Status", "Created Date"], "#D9D2E9");
   getOrCreateSheet(ss, "Trading_Transactions", ["Trade ID", "Client ID", "Client Name", "Member ID", "Referral Member ID", "Gross Profit", "Trading Charges", "Net Profit", "Client Share 80%", "Management Fee 20%", "Referral Pool", "Quantum Retained Fee", "Trade Date", "Remarks"], "#C9DAF8");
   getOrCreateSheet(ss, "Trading_Commissions", ["Commission ID", "Trade ID", "Client ID", "Referrer Member ID", "Level", "Pool Share (%)", "Commission Amount", "Status", "Date"], "#D9EAD3");
+              getOrCreateSheet(ss, "Scheme_Commissions", ["Entry ID", "Member ID", "Amount", "Entry Type", "Date", "Payment Method", "Transaction Number", "Remarks"], "#FCE5CD");
 }
 
 function getOrCreateSheet(ss, name, headers, tabColor) {
