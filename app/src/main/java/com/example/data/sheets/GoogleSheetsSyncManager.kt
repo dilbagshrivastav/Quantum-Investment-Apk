@@ -999,8 +999,8 @@ class GoogleSheetsSyncManager {
             function authenticateMember(request) {
               var identifier = String(request.identifier || "").trim().toLowerCase();
               var pin = String(request.pin || "").trim();
-              if (!identifier || !pin) {
-                return jsonResponse({status:"ERROR", message:"Member ID and PIN are required."});
+              if (!identifier || pin.length < 4) {
+                return jsonResponse({status:"ERROR", message:"A valid Member ID and PIN of at least 4 characters are required."});
               }
             
               var cache = CacheService.getScriptCache();
@@ -1035,10 +1035,8 @@ class GoogleSheetsSyncManager {
                 var name = String(row[nameIdx] || "").trim();
                 var mobile = String(row[mobIdx] || "").replace(/\\s/g, "");
                 var status = String(row[statusIdx] || "Active").trim().toLowerCase();
-                var idMatch = identifier === memberId.toLowerCase();
-                var mobileMatch = identifier.replace(/\\s/g, "") === mobile;
-                var nameMatch = identifier === name.toLowerCase();
-                if ((idMatch || mobileMatch || nameMatch) &&
+                var idMatch = identifier === memberId.toLowerCase() && memberId.toUpperCase() !== "ADMIN001";
+                if (idMatch &&
                     String(row[pinIdx] || "").trim() === pin &&
                     status !== "inactive" && status !== "blocked") {
                   matched = {
