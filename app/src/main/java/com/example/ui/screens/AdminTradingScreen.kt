@@ -1,9 +1,12 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import com.example.data.db.MemberEntity
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -51,7 +54,7 @@ fun AdminTradingScreen(
                             modifier = Modifier.fillMaxWidth(),
                             readOnly = true,
                             label = { Text(if (hi) "मेंबर चुनें" else "Select member") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = memberMenuExpanded) }
+                            trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) }
                         )
                         Box(Modifier.matchParentSize().clickable { memberMenuExpanded = true })
                         DropdownMenu(expanded = memberMenuExpanded, onDismissRequest = { memberMenuExpanded = false }, modifier = Modifier.fillMaxWidth(0.9f)) {
