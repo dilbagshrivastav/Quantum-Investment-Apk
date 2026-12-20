@@ -62,6 +62,17 @@ data class TradingCommissionModel(
     val date: String
 )
 
+data class SchemeCommissionModel(
+    val entryId: String,
+    val memberId: String,
+    val amount: Double,
+    val entryType: String,
+    val date: String,
+    val paymentMethod: String = "",
+    val transactionNumber: String = "",
+    val remarks: String = ""
+)
+
 data class AnnouncementModel(
     val id: String = java.util.UUID.randomUUID().toString(),
     val title: String,
@@ -122,6 +133,9 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     private val _tradingCommissions = MutableStateFlow<List<TradingCommissionModel>>(emptyList())
     val tradingCommissions: StateFlow<List<TradingCommissionModel>> = _tradingCommissions.asStateFlow()
+    
+    private val _schemeCommissions = MutableStateFlow<List<SchemeCommissionModel>>(emptyList())
+    val schemeCommissions: StateFlow<List<SchemeCommissionModel>> = _schemeCommissions.asStateFlow()
 
     // Announcement Management State
     private val _announcements = MutableStateFlow<List<AnnouncementModel>>(emptyList())
@@ -236,6 +250,39 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 val message = result.exceptionOrNull()?.message ?: "Trading record could not be saved."
                 _syncMessage.value = message
                 onResult(false, message)
+            }
+        }
+    }
+
+    fun recordSchemeCommission(memberId: String, amount: Double, date: String, remarks: String, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        submitSchemeCommission("RECORD", memberId, amount, date, "", "", remarks, onResult)
+    }
+
+    fun paySchemeCommission(memberId: String, amount: Double, date: String, method: String, transactionNumber: String, remarks: String, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        submitSchemeCommission("PAY", memberId, amount, date, method, transactionNumber, remarks, onResult)
+    }
+
+    private fun submitSchemeCommission(type: String, memberId: String, amount: Double, date: String, method: String, transactionNumber: String, remarks: String, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val entry = org.json.JSONObject().apply {
+                put("memberId", memberId.trim())
+                put("amount", amount)
+                put("date", date.trim())
+                put("paymentMethod", method.trim())
+                put("transactionNumber", transactionNumber.trim())
+                put("remarks", remarks.trim())
+            }
+            val result = if (type == "RECORD") syncManager.recordSchemeCommission(url, token, entry)
+                else syncManager.paySchemeCommission(url, token, entry)
+            if (result.isFailure) {
+                val message = result.exceptionOrNull()?.message ?: "Scheme commission could not be saved."
+                _syncMessage.value = message
+                onResult(false, message)
+            } else {
+                syncFromGoogleSheet { ok, message -> onResult(ok, message) }
             }
         }
     }
@@ -1541,6 +1588,25 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                         commissionAmount = parseToDouble(item, "commissionAmount"),
                         status = extractString(item, "status"),
                         date = extractString(item, "date")
+                    ))
+                }
+            }
+        }
+
+        val schemeCommissionArray = json.optJSONArray("schemeCommissions")
+        if (schemeCommissionArray != null) {
+            _schemeCommissions.value = buildList {
+                for (i in 0 until schemeCommissionArray.length()) {
+                    val item = schemeCommissionArray.optJSONObject(i) ?: continue
+                    add(SchemeCommissionModel(
+                        entryId = extractString(item, "entryId"),
+                        memberId = extractString(item, "memberId"),
+                        amount = parseToDouble(item, "amount"),
+                        entryType = extractString(item, "entryType"),
+                        date = extractString(item, "date"),
+                        paymentMethod = extractString(item, "paymentMethod"),
+                        transactionNumber = extractString(item, "transactionNumber"),
+                        remarks = extractString(item, "remarks")
                     ))
                 }
             }
