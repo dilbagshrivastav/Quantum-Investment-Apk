@@ -574,35 +574,6 @@ class GoogleSheetsSyncManager {
 
     companion object {
         val SAMPLE_APPS_SCRIPT_CODE = """
-            // ==========================================
-            // QUANTUM INVESTMENT - MASTER GOOGLE APPS SCRIPT
-            // ==========================================
-            // Instructions:
-            // 1. In Google Sheet, click 'Extensions' -> 'Apps Script'.
-            // 2. Select and DELETE all existing code, then PASTE this complete script.
-            // 3. Click 'Save' (Ctrl+S).
-            // 4. Click 'Deploy' -> 'New deployment'.
-            // 5. Select type: 'Web app'.
-            // 6. Set Description: 'Quantum Investment Sync v2'.
-            // 7. Set 'Execute as': 'Me' (your email).
-            // 8. Set 'Who has access': 'Anyone'. (CRITICAL!)
-            // 9. Click 'Deploy', authorize if asked, and copy the Web App URL (ending in /exec).
-            // 10. Paste the URL in your Quantum Investment Android App -> Google Sheets Sync.
-            // ==========================================
-
-            function menuInitSheets() {
-              var ss = SpreadsheetApp.getActiveSpreadsheet();
-              ensureAll7SheetsExist(ss);
-              ss.toast("All Quantum Investment sheets are ready.", "Quantum Investment", 5);
-            }
-            
-            function onOpen() {
-              SpreadsheetApp.getUi().createMenu("Quantum Investment")
-                .addItem("Set / Change Admin Login", "setQuantumAdminCredentials")
-                .addItem("Create / Verify All 7 Tabs", "menuInitSheets")
-                .addToUi();
-            }
-            
             function menuInitSheets() {
               var ss = SpreadsheetApp.getActiveSpreadsheet();
               ensureAll7SheetsExist(ss);
@@ -1138,8 +1109,8 @@ class GoogleSheetsSyncManager {
                 sip_transactions:memberSipTransactions
               });
             }
-
-function processSyncData(ss, rawData) {
+            
+            function processSyncData(ss, rawData) {
               var json = JSON.parse(rawData);
             
               // 1. Members Sheet
