@@ -816,14 +816,18 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                     onResult(false, if (_language.value == "hi") "सदस्य नहीं मिला।" else "Member not found.")
                     return@launch
                 }
-                val memberName = member.name
-                repository.deleteMember(memberId)
-                if (_adminSelectedMemberId.value == memberId) {
-                    _adminSelectedMemberId.value = null
+                val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+                val token = prefs.getString("admin_session_token", "").orEmpty()
+                val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+                val serverResult = syncManager.deleteMember(url, token, memberId)
+                if (serverResult.isFailure) {
+                    onResult(false, serverResult.exceptionOrNull()?.message ?: "Google Sheet deletion failed.")
+                    return@launch
                 }
-                addAuditLog("Admin deleted Member: $memberName ($memberId) and all associated plans/payments", "Member Management")
-                triggerGoogleSheetsSync()
-                onResult(true, if (_language.value == "hi") "सदस्य '$memberName' ($memberId) सफलतापूर्वक हटा दिया गया!" else "Member '$memberName' ($memberId) and all plans deleted successfully!")
+                repository.deleteMember(memberId)
+                if (_adminSelectedMemberId.value == memberId) _adminSelectedMemberId.value = null
+                addAuditLog("Admin deleted Member: ${member.name} ($memberId) and associated sheet records", "Member Management")
+                onResult(true, if (_language.value == "hi") "सदस्य और उसके संबंधित शीट रिकॉर्ड हटा दिए गए।" else "Member and associated Google Sheet records deleted.")
             } catch (e: Exception) {
                 onResult(false, e.localizedMessage ?: "Failed to delete member.")
             }
