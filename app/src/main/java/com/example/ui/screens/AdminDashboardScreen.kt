@@ -421,12 +421,12 @@ fun AdminDashboardScreen(
                                     }
                                 }
                                 Text(
-                                    text = "${thisMonthWinner?.name ?: "Ramesh Kumar"} (${thisMonthWinner?.memberId ?: "QI1005"})",
+                                    text = "${thisMonthWinner?.name ?: if (isHindi) "अभी विजेता घोषित नहीं" else "No winner declared yet"}${thisMonthWinner?.memberId?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()})",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    text = "Prize: ${thisMonthWinner?.prizeAmount ?: "₹12,000"} • ${thisMonthWinner?.monthName ?: "August 2026"}",
+                                    text = "Prize: ${thisMonthWinner?.prizeAmount ?: "—"} • ${thisMonthWinner?.monthName ?: "—"}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
