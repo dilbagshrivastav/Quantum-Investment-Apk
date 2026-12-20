@@ -1049,6 +1049,14 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     fun syncAllTwoWay(onResult: ((Boolean, String) -> Unit)? = null) {
         viewModelScope.launch {
+            val adminToken = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE).getString("admin_session_token", "").orEmpty()
+            if (adminToken.isBlank()) {
+                val message = "Administrator sign-in required."
+                _syncMessage.value = message
+                onResult?.invoke(false, message)
+                return@launch
+            }
+
             val config = repository.googleSheetConfig.firstOrNull()
             val url = config?.webAppUrl ?: ""
 
@@ -1111,6 +1119,14 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     fun initializeAllSheetsInGoogleSheet(onResult: ((Boolean, String) -> Unit)? = null) {
         viewModelScope.launch {
+            val adminToken = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE).getString("admin_session_token", "").orEmpty()
+            if (adminToken.isBlank()) {
+                val message = "Administrator sign-in required."
+                _syncMessage.value = message
+                onResult?.invoke(false, message)
+                return@launch
+            }
+
             val config = repository.googleSheetConfig.firstOrNull()
             val url = config?.webAppUrl ?: ""
 
@@ -1137,7 +1153,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 val pushResult = syncManager.syncWithGoogleSheets(url, members, plans, installments, winners, announcements, assets, sips, getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE).getString("admin_session_token", "").orEmpty())
                 _isSyncing.value = false
 
-                if (pushResult is SyncResult.Success || initResult is SyncResult.Success) {
+                if (pushResult is SyncResult.Success && initResult is SyncResult.Success) {
                     val msg = if (_language.value == "hi") 
                         "✅ सभी 7 शीट्स (Members, Plans, Payments, Winners, Announcements, Assets, SIP_Transactions) सफलतापूर्वक बन गईं और सिंक हो गईं!" 
                     else 
@@ -1163,6 +1179,14 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     fun syncFromGoogleSheet(onResult: ((Boolean, String) -> Unit)? = null) {
         viewModelScope.launch {
+            val adminToken = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE).getString("admin_session_token", "").orEmpty()
+            if (adminToken.isBlank()) {
+                val message = "Administrator sign-in required."
+                _syncMessage.value = message
+                onResult?.invoke(false, message)
+                return@launch
+            }
+
             val config = repository.googleSheetConfig.firstOrNull()
             val url = config?.webAppUrl ?: ""
 
