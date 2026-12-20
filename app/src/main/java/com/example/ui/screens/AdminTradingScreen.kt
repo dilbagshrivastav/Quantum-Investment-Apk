@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import com.example.data.db.MemberEntity
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -15,42 +16,51 @@ import java.util.Locale
 
 @Composable
 fun AdminTradingScreen(
+    members: List<MemberEntity>,
     trades: List<TradingTradeModel>,
     commissions: List<TradingCommissionModel>,
     language: String,
     onSaveTrade: (String, String, String, String, Double, Double, String, String, (Boolean, String) -> Unit) -> Unit
 ) {
     val hi = language == "hi"
-    var clientId by remember { mutableStateOf("") }
-    var clientName by remember { mutableStateOf("") }
-    var memberId by remember { mutableStateOf("") }
-    var referralId by remember { mutableStateOf("") }
+    val eligibleMembers = members.filter { !it.isAdmin }
+    var selectedMember by remember { mutableStateOf<MemberEntity?>(null) }
+    var memberMenuExpanded by remember { mutableStateOf(false) }
     var gross by remember { mutableStateOf("") }
-    var charges by remember { mutableStateOf("0") }
     var tradeDate by remember { mutableStateOf(java.text.SimpleDateFormat("dd-MM-yyyy", Locale.getDefault()).format(java.util.Date())) }
     var remarks by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val grossValue = gross.toDoubleOrNull() ?: 0.0
-    val chargeValue = charges.toDoubleOrNull() ?: 0.0
-    val net = (grossValue - chargeValue).coerceAtLeast(0.0)
+    val net = grossValue.coerceAtLeast(0.0)
     val fmt = NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply { maximumFractionDigits = 0 }
 
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Text(if (hi) "ट्रेडिंग क्लाइंट और प्रॉफिट रिकॉर्ड" else "Trading Client & Profit Ledger", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text(if (hi) "प्रॉफिट में से ट्रेडिंग खर्च घटाकर 80% क्लाइंट और 20% मैनेजमेंट फीस का हिसाब।" else "Trading charges are deducted first; the remaining net profit is split 80% to the client and 20% as management fee.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (hi) "ट्रेडिंग प्रॉफिट और कमीशन" else "Trading Profit & Commission", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(if (hi) "सिर्फ मेंबर चुनें और नेट प्रॉफिट दर्ज करें। 80% क्लाइंट, 20% मैनेजमेंट और रेफरल कमीशन अपने आप निकलेगा।" else "Select a member and enter net profit only. The 80/20 split and referral commissions are calculated automatically.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item {
             Card {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(if (hi) "नया ट्रेड रिकॉर्ड" else "Record a trade", style = MaterialTheme.typography.titleLarge)
-                    OutlinedTextField(clientId, { clientId = it }, Modifier.fillMaxWidth(), label = { Text(if (hi) "क्लाइंट ID" else "Client ID") }, singleLine = true)
-                    OutlinedTextField(clientName, { clientName = it }, Modifier.fillMaxWidth(), label = { Text(if (hi) "क्लाइंट का नाम" else "Client name") }, singleLine = true)
-                    OutlinedTextField(memberId, { memberId = it }, Modifier.fillMaxWidth(), label = { Text(if (hi) "क्लाइंट का Member ID" else "Client Member ID (required)") }, singleLine = true)
-                    OutlinedTextField(referralId, { referralId = it }, Modifier.fillMaxWidth(), label = { Text(if (hi) "रेफर करने वाले का Member ID" else "Referrer Member ID") }, singleLine = true)
-                    OutlinedTextField(gross, { gross = it.filter { c -> c.isDigit() || c == '.' } }, Modifier.fillMaxWidth(), label = { Text(if (hi) "ग्रॉस प्रॉफिट (₹)" else "Gross profit (₹)") }, singleLine = true)
-                    OutlinedTextField(charges, { charges = it.filter { c -> c.isDigit() || c == '.' } }, Modifier.fillMaxWidth(), label = { Text(if (hi) "ट्रेडिंग चार्ज (₹)" else "Trading charges (₹)") }, singleLine = true)
+                    Box {
+                        OutlinedTextField(
+                            value = selectedMember?.let { "${it.name} • ${it.memberId}" }.orEmpty(),
+                            onValueChange = {},
+                            modifier = Modifier.fillMaxWidth(),
+                            readOnly = true,
+                            label = { Text(if (hi) "मेंबर चुनें" else "Select member") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = memberMenuExpanded) }
+                        )
+                        Box(Modifier.matchParentSize().clickable { memberMenuExpanded = true })
+                        DropdownMenu(expanded = memberMenuExpanded, onDismissRequest = { memberMenuExpanded = false }, modifier = Modifier.fillMaxWidth(0.9f)) {
+                            eligibleMembers.forEach { member ->
+                                DropdownMenuItem(text = { Text("${member.name} • ${member.memberId}") }, onClick = { selectedMember = member; memberMenuExpanded = false })
+                            }
+                        }
+                    }
+                    OutlinedTextField(gross, { gross = it.filter { ch -> ch.isDigit() || ch == '.' } }, Modifier.fillMaxWidth(), label = { Text(if (hi) "नेट प्रॉफिट (₹)" else "Net profit (₹)") }, singleLine = true)
                     OutlinedTextField(tradeDate, { tradeDate = it }, Modifier.fillMaxWidth(), label = { Text(if (hi) "तिथि (DD-MM-YYYY)" else "Trade date (DD-MM-YYYY)") }, singleLine = true)
                     OutlinedTextField(remarks, { remarks = it }, Modifier.fillMaxWidth(), label = { Text(if (hi) "टिप्पणी" else "Remarks") }, minLines = 2)
                     Divider()
@@ -66,16 +76,16 @@ fun AdminTradingScreen(
                     )
                     if (message != null) Text(message!!, color = MaterialTheme.colorScheme.primary)
                     Button(
-                        enabled = !saving && clientId.isNotBlank() && clientName.isNotBlank() && memberId.isNotBlank() && grossValue >= 0 && chargeValue in 0.0..grossValue,
+                        enabled = !saving && selectedMember != null && grossValue > 0,
                         onClick = {
                             saving = true
                             message = null
-                            onSaveTrade(clientId, clientName, memberId, referralId, grossValue, chargeValue, tradeDate, remarks) { ok, msg ->
+                            onSaveTrade(selectedMember!!.memberId, selectedMember!!.name, selectedMember!!.memberId, selectedMember!!.sponsorId.orEmpty(), grossValue, 0.0, tradeDate, remarks) { ok, msg ->
                                 saving = false
                                 message = msg
                                 if (ok) {
-                                    clientId = ""; clientName = ""; memberId = ""; referralId = ""
-                                    gross = ""; charges = "0"; remarks = ""
+                                    selectedMember = null
+                                    gross = ""; remarks = ""
                                 }
                             }
                         },
