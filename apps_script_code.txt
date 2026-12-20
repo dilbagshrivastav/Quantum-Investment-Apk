@@ -116,7 +116,7 @@ function authenticateAdmin(request) {
   if (attempts >= 5) return jsonResponse({status:"ERROR", message:"Too many admin login attempts. Try again in 15 minutes."});
   var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + ":" + password, Utilities.Charset.UTF_8);
   var suppliedHash = Utilities.base64Encode(digest);
-  if (username.toLowerCase() !== savedUser.toLowerCase() || suppliedHash !== savedHash) {
+  if (suppliedHash !== savedHash) {
     cache.put(key, String(attempts + 1), 900);
     return jsonResponse({status:"ERROR", message:"Invalid administrator username or password."});
   }
