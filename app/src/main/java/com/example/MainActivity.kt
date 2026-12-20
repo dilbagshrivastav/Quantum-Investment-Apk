@@ -39,8 +39,7 @@ private fun adminMoreItems(isHindi: Boolean) = listOf(
     AdminMoreItem(5, if (isHindi) "रिपोर्ट्स" else "Reports", Icons.Default.Summarize, "admin_nav_reports"),
     AdminMoreItem(6, if (isHindi) "ऑडिट लॉग" else "Audit Logs", Icons.Default.AdminPanelSettings, "admin_nav_audit"),
     AdminMoreItem(7, if (isHindi) "सिंक" else "Sync", Icons.Default.CloudSync, "admin_nav_sync"),
-    AdminMoreItem(8, if (isHindi) "कमीशन" else "Commission", Icons.Default.AccountTree, "admin_nav_commission"),
-    AdminMoreItem(9, if (isHindi) "स्कीम / प्लान" else "Schemes & Plans", Icons.Default.Description, "admin_nav_schemes"),
+    AdminMoreItem(8, if (isHindi) "₹500 प्लान कमीशन" else "₹500 Plan Commission", Icons.Default.AccountTree, "admin_nav_commission"),
     AdminMoreItem(10, if (isHindi) "ट्रेडिंग" else "Trading", Icons.Default.ShowChart, "admin_nav_trading")
 )
 
