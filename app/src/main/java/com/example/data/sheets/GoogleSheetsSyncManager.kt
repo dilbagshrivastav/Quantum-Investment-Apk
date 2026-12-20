@@ -303,6 +303,45 @@ class GoogleSheetsSyncManager {
         }
     }
 
+    suspend fun changeMemberPin(
+        webAppUrl: String,
+        memberId: String,
+        currentPin: String,
+        newPin: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val urlValidation = validateWebAppUrl(webAppUrl)
+        if (urlValidation != null) return@withContext Result.failure(Exception(urlValidation))
+        if (memberId.isBlank() || currentPin.isBlank() || newPin.trim().length < 4) {
+            return@withContext Result.failure(Exception("Member ID, current PIN and new PIN (4+ characters) are required."))
+        }
+        try {
+            val payload = JSONObject().apply {
+                put("action", "CHANGE_MEMBER_PIN")
+                put("memberId", memberId.trim())
+                put("currentPin", currentPin.trim())
+                put("newPin", newPin.trim())
+            }
+            val request = Request.Builder().url(webAppUrl.trim())
+                .header("Accept", "application/json")
+                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful || body.isBlank() || body.contains("<html", ignoreCase = true)) {
+                    return@withContext Result.failure(Exception("PIN service unavailable (HTTP ${response.code})."))
+                }
+                val json = JSONObject(body)
+                if (json.optString("status") != "SUCCESS") {
+                    return@withContext Result.failure(Exception(json.optString("message", "PIN update failed.")))
+                }
+                Result.success(json.optString("message", "PIN updated."))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Member PIN change failed", e)
+            Result.failure(e)
+        }
+    }
+
     suspend fun authenticateAdmin(webAppUrl: String, username: String, password: String): Result<JSONObject> = withContext(Dispatchers.IO) {
         val urlValidation = validateWebAppUrl(webAppUrl)
         if (urlValidation != null) return@withContext Result.failure(Exception(urlValidation))
