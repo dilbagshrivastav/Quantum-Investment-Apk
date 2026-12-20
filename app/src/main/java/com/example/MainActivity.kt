@@ -40,7 +40,7 @@ private fun adminMoreItems(isHindi: Boolean) = listOf(
     AdminMoreItem(6, if (isHindi) "ऑडिट लॉग" else "Audit Logs", Icons.Default.AdminPanelSettings, "admin_nav_audit"),
     AdminMoreItem(7, if (isHindi) "सिंक" else "Sync", Icons.Default.CloudSync, "admin_nav_sync"),
     AdminMoreItem(8, if (isHindi) "कमीशन" else "Commission", Icons.Default.AccountTree, "admin_nav_commission"),
-    AdminMoreItem(9, if (isHindi) "एआई एजेंट" else "AI Agent", Icons.Default.SmartToy, "admin_nav_ai_agent")
+    AdminMoreItem(9, if (isHindi) "स्कीम / प्लान" else "Schemes & Plans", Icons.Default.Description, "admin_nav_schemes")
 )
 
 class MainActivity : ComponentActivity() {
@@ -84,13 +84,8 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
     val allMembers by viewModel.allMembers.collectAsStateWithLifecycle()
     val allPlans by viewModel.allPlans.collectAsStateWithLifecycle()
     val allInstallments by viewModel.allInstallments.collectAsStateWithLifecycle()
-    val agentMessages by viewModel.agentMessages.collectAsStateWithLifecycle()
-    val isAgentThinking by viewModel.isAgentThinking.collectAsStateWithLifecycle()
+    val schemes by viewModel.schemes.collectAsStateWithLifecycle()
     val loginSheetConfig by viewModel.googleSheetConfig.collectAsStateWithLifecycle()
-
-    LaunchedEffect(Unit) {
-        viewModel.initAgentWelcomeMessage()
-    }
 
     val isHindi = language == "hi"
 
@@ -401,7 +396,6 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                             0 -> AdminDashboardScreen(
                                 onNavigateToBulkSip = { showAdminSipScreen = true },
                                 onNavigateToAssets = { showAdminAssetScreen = true },
-                                onNavigateToAiAgent = { adminTab = 9 },
                                 allMembers = allMembers,
                                 allPlans = allPlans,
                                 allInstallments = allInstallments,
@@ -570,13 +564,10 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                                 }
                             )
 
-                            9 -> AdminAiAgentScreen(
-                                messages = agentMessages,
-                                isThinking = isAgentThinking,
+                            9 -> AdminSchemeCatalogScreen(
+                                schemes = schemes,
                                 language = language,
-                                onSendPrompt = { viewModel.sendAgentPrompt(it) },
-                                onClearHistory = { viewModel.clearAgentHistory() },
-                                onBack = { adminTab = 0 }
+                                onSave = { scheme -> viewModel.saveScheme(scheme) }
                             )
                         }
                     }
