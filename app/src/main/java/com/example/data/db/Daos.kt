@@ -47,6 +47,9 @@ interface MemberDao {
     @Query("SELECT * FROM members ORDER BY memberId ASC")
     suspend fun getAllMembersDirect(): List<MemberEntity>
 
+    @Query("DELETE FROM members")
+    suspend fun deleteAllMembers()
+
     @Query("DELETE FROM members WHERE memberId != :memberId AND isAdmin = 0")
     suspend fun deleteAllMembersExcept(memberId: String)
 
@@ -134,6 +137,9 @@ interface GoogleSheetConfigDao {
 
 @Dao
 interface RepaymentDao {
+    @Query("DELETE FROM repayments")
+    suspend fun deleteAllRepayments()
+
     @Query("DELETE FROM repayments WHERE memberId != :memberId")
     suspend fun deleteRepaymentsExceptMember(memberId: String)
     @Query("SELECT * FROM repayments ORDER BY repaymentId DESC")
