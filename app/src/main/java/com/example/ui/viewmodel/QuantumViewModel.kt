@@ -1412,34 +1412,28 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 val planId = parseToLong(p, "planId", "plan_id", "id", default = (i + 1).toLong())
                 val memberId = extractString(p, "memberId", "member_id", "memberNo", "id")
                 if (planId != 0L && memberId.isNotBlank()) {
-                    // Ensure member exists in Room to satisfy Foreign Key
-                    if (!existingMembers.containsKey(memberId)) {
-                        repository.insertMemberDirect(
-                            com.example.data.db.MemberEntity(
-                                memberId = memberId,
-                                name = "Member $memberId",
-                                mobile = "",
-                                joiningDate = "01-01-2026",
-                                passwordPin = "12345"
+                    // A plan must reference a real member from the Members sheet.
+                    // Never create placeholder members or credentials from plan rows.
+                    if (existingMembers.containsKey(memberId)) {
+                        try {
+                            repository.insertPlanDirect(
+                                com.example.data.db.PlanEntity(
+                                    planId = planId,
+                                    memberId = memberId,
+                                    planNumber = p.optInt("planNumber", 1),
+                                    monthlyAmount = parseToDouble(p, "monthlyAmount", "amount", "monthly_amount", default = 500.0),
+                                    durationMonths = p.optInt("durationMonths", 24),
+                                    startDate = extractString(p, "startDate", "start_date"),
+                                    expectedCompletionDate = extractString(p, "expectedCompletionDate", "expected_completion_date", "endDate"),
+                                    status = extractString(p, "status", "Status").ifBlank { "Active" }
+                                )
                             )
-                        )
-                    }
-                    try {
-                        repository.insertPlanDirect(
-                            com.example.data.db.PlanEntity(
-                                planId = planId,
-                                memberId = memberId,
-                                planNumber = p.optInt("planNumber", 1),
-                                monthlyAmount = parseToDouble(p, "monthlyAmount", "amount", "monthly_amount", default = 500.0),
-                                durationMonths = p.optInt("durationMonths", 24),
-                                startDate = extractString(p, "startDate", "start_date").ifBlank { "01-01-2026" },
-                                expectedCompletionDate = extractString(p, "expectedCompletionDate", "expected_completion_date", "endDate"),
-                                status = extractString(p, "status", "Status").ifBlank { "Active" }
-                            )
-                        )
-                        planCount++
-                    } catch (e: Exception) {
-                        android.util.Log.e("QuantumViewModel", "Failed to insert plan $planId for member $memberId", e)
+                            planCount++
+                        } catch (e: Exception) {
+                            android.util.Log.e("QuantumViewModel", "Failed to insert plan $planId for member $memberId", e)
+                        }
+                    } else {
+                        Log.w("QuantumViewModel", "Skipping orphan plan $planId: member $memberId is absent from Members sheet")
                     }
                 }
             }
@@ -1453,39 +1447,10 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 val pay = payments.getJSONObject(i)
                 val instId = parseToLong(pay, "installmentId", "installment_id", "id", default = (i + 1).toLong())
                 val planId = parseToLong(pay, "planId", "plan_id", default = 1L)
-                val memberId = extractString(pay, "memberId", "member_id", "memberNo", "id").ifBlank { "QI1001" }
+                val memberId = extractString(pay, "memberId", "member_id", "memberNo")
                 
-                if (instId != 0L) {
-                    // Ensure member exists
-                    if (!existingMembers.containsKey(memberId)) {
-                        repository.insertMemberDirect(
-                            com.example.data.db.MemberEntity(
-                                memberId = memberId,
-                                name = "Member $memberId",
-                                mobile = "",
-                                joiningDate = "01-01-2026",
-                                passwordPin = "12345"
-                            )
-                        )
-                    }
-                    // Ensure plan exists
-                    if (!existingPlans.containsKey(planId)) {
-                        try {
-                            repository.insertPlanDirect(
-                                com.example.data.db.PlanEntity(
-                                    planId = planId,
-                                    memberId = memberId,
-                                    planNumber = 1,
-                                    monthlyAmount = 500.0,
-                                    durationMonths = 24,
-                                    startDate = "01-01-2026",
-                                    expectedCompletionDate = "01-01-2028",
-                                    status = "Active"
-                                )
-                            )
-                        } catch (_: Exception) {}
-                    }
-
+                if (instId != 0L && memberId.isNotBlank() &&
+                    existingMembers.containsKey(memberId) && existingPlans.containsKey(planId)) {
                     installmentsList.add(
                         com.example.data.db.InstallmentEntity(
                             installmentId = instId,
@@ -1501,6 +1466,8 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                         )
                     )
                     paymentCount++
+                } else {
+                    Log.w("QuantumViewModel", "Skipping orphan payment $instId: member or plan is missing from sheet data")
                 }
             }
             if (installmentsList.isNotEmpty()) {
@@ -1522,15 +1489,15 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 val prize = extractString(w, "prizeAmount", "prize", "amount")
                 val date = extractString(w, "dateAnnounced", "date", "date_announced")
                 val remarks = extractString(w, "remarks", "note")
-                if (name.isNotBlank() || mId.isNotBlank()) {
+                if (mId.isNotBlank() && name.isNotBlank() && month.isNotBlank()) {
                     winnerList.add(
                         WinnerModel(
-                            memberId = mId.ifBlank { "QI1001" },
-                            name = name.ifBlank { "Winner" },
-                            monthName = month.ifBlank { "Month ${i + 1}" },
-                            prizeAmount = prize.ifBlank { "₹12,000" },
-                            dateAnnounced = date.ifBlank { "01-08-2026" },
-                            remarks = remarks.ifBlank { "Committee Lucky Draw Winner" }
+                            memberId = mId,
+                            name = name,
+                            monthName = month,
+                            prizeAmount = prize,
+                            dateAnnounced = date,
+                            remarks = remarks
                         )
                     )
                     winnerCount++
