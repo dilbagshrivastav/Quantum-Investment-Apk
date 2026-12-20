@@ -59,7 +59,10 @@ data class TradingCommissionModel(
     val poolSharePercent: Double,
     val commissionAmount: Double,
     val status: String,
-    val date: String
+    val date: String,
+    val paidDate: String = "",
+    val paymentMethod: String = "",
+    val transactionNumber: String = ""
 )
 
 data class SchemeCommissionModel(
@@ -250,6 +253,28 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 val message = result.exceptionOrNull()?.message ?: "Trading record could not be saved."
                 _syncMessage.value = message
                 onResult(false, message)
+            }
+        }
+    }
+
+    fun payTradingCommission(commissionId: String, paymentMethod: String, transactionNumber: String, paidDate: String, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        viewModelScope.launch {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val payment = org.json.JSONObject().apply {
+                put("commissionId", commissionId)
+                put("paymentMethod", paymentMethod.trim())
+                put("transactionNumber", transactionNumber.trim())
+                put("paidDate", paidDate.trim())
+            }
+            val result = syncManager.payTradingCommission(url, token, payment)
+            if (result.isFailure) {
+                val message = result.exceptionOrNull()?.message ?: "Trading commission payout failed."
+                _syncMessage.value = message
+                onResult(false, message)
+            } else {
+                syncFromGoogleSheet { ok, message -> onResult(ok, message) }
             }
         }
     }
@@ -1587,7 +1612,10 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                         poolSharePercent = parseToDouble(item, "poolSharePercent"),
                         commissionAmount = parseToDouble(item, "commissionAmount"),
                         status = extractString(item, "status"),
-                        date = extractString(item, "date")
+                        date = extractString(item, "date"),
+                        paidDate = extractString(item, "paidDate"),
+                        paymentMethod = extractString(item, "paymentMethod"),
+                        transactionNumber = extractString(item, "transactionNumber")
                     ))
                 }
             }
