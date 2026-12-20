@@ -40,7 +40,8 @@ private fun adminMoreItems(isHindi: Boolean) = listOf(
     AdminMoreItem(6, if (isHindi) "ऑडिट लॉग" else "Audit Logs", Icons.Default.AdminPanelSettings, "admin_nav_audit"),
     AdminMoreItem(7, if (isHindi) "सिंक" else "Sync", Icons.Default.CloudSync, "admin_nav_sync"),
     AdminMoreItem(8, if (isHindi) "कमीशन" else "Commission", Icons.Default.AccountTree, "admin_nav_commission"),
-    AdminMoreItem(9, if (isHindi) "स्कीम / प्लान" else "Schemes & Plans", Icons.Default.Description, "admin_nav_schemes")
+    AdminMoreItem(9, if (isHindi) "स्कीम / प्लान" else "Schemes & Plans", Icons.Default.Description, "admin_nav_schemes"),
+    AdminMoreItem(10, if (isHindi) "ट्रेडिंग" else "Trading", Icons.Default.ShowChart, "admin_nav_trading")
 )
 
 class MainActivity : ComponentActivity() {
@@ -85,6 +86,7 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
     val allPlans by viewModel.allPlans.collectAsStateWithLifecycle()
     val allInstallments by viewModel.allInstallments.collectAsStateWithLifecycle()
     val schemes by viewModel.schemes.collectAsStateWithLifecycle()
+    val tradingTrades by viewModel.tradingTrades.collectAsStateWithLifecycle()
     val loginSheetConfig by viewModel.googleSheetConfig.collectAsStateWithLifecycle()
 
     val isHindi = language == "hi"
@@ -587,6 +589,14 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                                 schemes = schemes,
                                 language = language,
                                 onSave = { scheme -> viewModel.saveScheme(scheme) }
+                            )
+
+                            10 -> AdminTradingScreen(
+                                trades = tradingTrades,
+                                language = language,
+                                onSaveTrade = { clientId, clientName, memberId, referralId, gross, charges, date, remarks, callback ->
+                                    viewModel.saveTradingTrade(clientId, clientName, memberId, referralId, gross, charges, date, remarks, callback)
+                                }
                             )
                         }
                     }
