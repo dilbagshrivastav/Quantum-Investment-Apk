@@ -74,6 +74,7 @@ fun AdminDashboardScreen(
     var showManageAnnouncementsDialog by remember { mutableStateOf(false) }
     var editingWinnerEntry by remember { mutableStateOf<WinnerModel?>(null) }
     var isNewWinnerEntry by remember { mutableStateOf(false) }
+    var selectedStatDetail by remember { mutableStateOf<String?>(null) }
 
     var winnerMemberIdInput by remember { mutableStateOf(thisMonthWinner?.memberId ?: "") }
     var winnerNameInput by remember { mutableStateOf(thisMonthWinner?.name ?: "") }
@@ -155,6 +156,37 @@ fun AdminDashboardScreen(
 
             matchesSearch && matchesStatus
         }
+    }
+
+    if (selectedStatDetail != null) {
+        val key = selectedStatDetail!!
+        val detailRows = when (key) {
+            "members_all" -> nonAdminMembers.map { "${it.name} • ${it.memberId} • ${it.mobile}" }
+            "members_active" -> nonAdminMembers.filter { member -> allPlans.any { it.memberId == member.memberId && it.status == "Active" } }.map { "${it.name} • ${it.memberId}" }
+            "members_inactive" -> nonAdminMembers.filter { member -> allPlans.none { it.memberId == member.memberId && it.status == "Active" } && allPlans.none { it.memberId == member.memberId && it.status == "Completed" } }.map { "${it.name} • ${it.memberId}" }
+            "members_new" -> nonAdminMembers.filter { it.joiningDate.contains("2026") || it.joiningDate.contains("08-2026") }.map { "${it.name} • ${it.memberId} • ${it.joiningDate}" }
+            "plans_running" -> allPlans.filter { it.status == "Active" }.map { plan -> "${memberMap[plan.memberId]?.name ?: plan.memberId} • Plan #${plan.planNumber} • ₹${plan.monthlyAmount}" }
+            "plans_completed" -> allPlans.filter { it.status == "Completed" }.map { plan -> "${memberMap[plan.memberId]?.name ?: plan.memberId} • Plan #${plan.planNumber}" }
+            "payments_paid" -> paidInstallments.map { payment -> "${memberMap[payment.memberId]?.name ?: payment.memberId} • Month ${payment.monthNumber} • ₹${payment.amount} • ${payment.paymentDate.orEmpty()}" }
+            "repayments_done" -> completedRepaymentsList.map { payment -> "${memberMap[payment.memberId]?.name ?: payment.memberId} • ₹${payment.amount} • ${payment.repaymentDate}" }
+            "repayments_pending" -> completedPlansNeedingPayout.map { plan -> "${memberMap[plan.memberId]?.name ?: plan.memberId} • Plan #${plan.planNumber} • ₹${plan.monthlyAmount * plan.durationMonths}" }
+            "balance" -> listOf("Collection: ₹${totalPaymentCollected}", "Repayment paid: ₹${totalRepaymentDone}", "Available balance: ₹${currentAvailableBalance}")
+            else -> listOf("Pending repayment: ₹${totalRepaymentPending}", "Running plan liability: ₹${runningPlans * 12000}", "Total liability: ₹${totalOutstandingLiability}")
+        }
+        AlertDialog(
+            onDismissRequest = { selectedStatDetail = null },
+            title = { Text(if (isHindi) "विवरण सूची" else "Detailed Records", fontWeight = FontWeight.Bold) },
+            text = {
+                if (detailRows.isEmpty()) Text(if (isHindi) "कोई रिकॉर्ड नहीं मिला।" else "No records found.")
+                else LazyColumn(modifier = Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(detailRows) { row ->
+                        Text(row, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
+                        HorizontalDivider()
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { selectedStatDetail = null }) { Text(if (isHindi) "बंद करें" else "Close") } }
+        )
     }
 
     LazyColumn(
@@ -526,6 +558,7 @@ fun AdminDashboardScreen(
                         icon = Icons.Default.Groups,
                         color = NavyPrimary,
                         modifier = Modifier.weight(1f)
+                        onClick = { {selectedStatDetail = "members_all"} }
                     )
                     StatCard(
                         title = if (isHindi) "सक्रिय सदस्य" else "Active Members",
@@ -533,6 +566,7 @@ fun AdminDashboardScreen(
                         icon = Icons.Default.CheckCircle,
                         color = EmeraldPaid,
                         modifier = Modifier.weight(1f)
+                        onClick = { {selectedStatDetail = "members_active"} }
                     )
                 }
                 Row(
@@ -545,6 +579,7 @@ fun AdminDashboardScreen(
                         icon = Icons.Default.Block,
                         color = Color.Gray,
                         modifier = Modifier.weight(1f)
+                        onClick = { {selectedStatDetail = "members_inactive"} }
                     )
                     StatCard(
                         title = if (isHindi) "नए सदस्य" else "New Members",
@@ -552,6 +587,7 @@ fun AdminDashboardScreen(
                         icon = Icons.Default.PersonAdd,
                         color = NavyLight,
                         modifier = Modifier.weight(1f)
+                        onClick = { {selectedStatDetail = "members_new"} }
                     )
                 }
 
@@ -566,6 +602,7 @@ fun AdminDashboardScreen(
                         icon = Icons.Default.TrendingUp,
                         color = GoldAccent,
                         modifier = Modifier.weight(1f)
+                        onClick = { {selectedStatDetail = "plans_running"} }
                     )
                     StatCard(
                         title = if (isHindi) "पूर्ण प्लांस" else "Completed Plans",
@@ -573,6 +610,7 @@ fun AdminDashboardScreen(
                         icon = Icons.Default.Verified,
                         color = EmeraldPaid,
                         modifier = Modifier.weight(1f)
+                        onClick = { {selectedStatDetail = "plans_completed"} }
                     )
                 }
 
@@ -587,6 +625,7 @@ fun AdminDashboardScreen(
                         icon = Icons.Default.AccountBalanceWallet,
                         color = EmeraldPaid,
                         modifier = Modifier.weight(1f)
+                        onClick = { {selectedStatDetail = "payments_paid"} }
                     )
                     StatCard(
                         title = if (isHindi) "कुल रिपेमेंट पूर्ण" else "Total Repayment Done",
@@ -594,6 +633,7 @@ fun AdminDashboardScreen(
                         icon = Icons.Default.MonetizationOn,
                         color = NavyPrimary,
                         modifier = Modifier.weight(1f)
+                        onClick = { {selectedStatDetail = "repayments_done"} }
                     )
                 }
 
@@ -608,6 +648,7 @@ fun AdminDashboardScreen(
                         icon = Icons.Default.HourglassTop,
                         color = AmberPending,
                         modifier = Modifier.weight(1f)
+                        onClick = { {selectedStatDetail = "repayments_pending"} }
                     )
                     StatCard(
                         title = if (isHindi) "उपलब्ध बैलेंस" else "Available Balance",
@@ -615,6 +656,7 @@ fun AdminDashboardScreen(
                         icon = Icons.Default.AccountBalance,
                         color = GoldAccent,
                         modifier = Modifier.weight(1f)
+                        onClick = { {selectedStatDetail = "balance"} }
                     )
                 }
                 // Outstanding Liability
@@ -640,6 +682,7 @@ fun AdminDashboardScreen(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        onClick = { {selectedStatDetail = "liability"} }
                     ) {
                         OutlinedButton(
                             onClick = onNavigateToAssets,
