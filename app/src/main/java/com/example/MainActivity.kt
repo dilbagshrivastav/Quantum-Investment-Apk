@@ -87,6 +87,7 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
     val allInstallments by viewModel.allInstallments.collectAsStateWithLifecycle()
     val schemes by viewModel.schemes.collectAsStateWithLifecycle()
     val tradingTrades by viewModel.tradingTrades.collectAsStateWithLifecycle()
+    val tradingCommissions by viewModel.tradingCommissions.collectAsStateWithLifecycle()
     val loginSheetConfig by viewModel.googleSheetConfig.collectAsStateWithLifecycle()
 
     val isHindi = language == "hi"
@@ -593,6 +594,7 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
 
                             10 -> AdminTradingScreen(
                                 trades = tradingTrades,
+                                commissions = tradingCommissions,
                                 language = language,
                                 onSaveTrade = { clientId, clientName, memberId, referralId, gross, charges, date, remarks, callback ->
                                     viewModel.saveTradingTrade(clientId, clientName, memberId, referralId, gross, charges, date, remarks, callback)
