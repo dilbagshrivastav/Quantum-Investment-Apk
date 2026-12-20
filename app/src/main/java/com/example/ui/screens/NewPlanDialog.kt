@@ -25,12 +25,9 @@ fun NewPlanDialog(
 ) {
     val isHindi = language == "hi"
     val today = SimpleDateFormat("dd-MM-yyyy", Locale.getDefault()).format(Date())
-    val activeSchemes = schemes.filter { it.status.equals("Active", true) }
-    var selectedScheme by remember(schemes) { mutableStateOf(activeSchemes.firstOrNull()) }
-    var menuExpanded by remember { mutableStateOf(false) }
     var startDateInput by remember { mutableStateOf(today) }
-    var amountInput by remember(selectedScheme) { mutableStateOf(selectedScheme?.monthlyAmount?.toLong()?.toString() ?: "500") }
-    var durationInput by remember(selectedScheme) { mutableStateOf(selectedScheme?.durationMonths?.toString() ?: "24") }
+    var amountInput by remember { mutableStateOf("500") }
+    var durationInput by remember { mutableStateOf("24") }
     val amount = amountInput.toDoubleOrNull() ?: 0.0
     val duration = durationInput.toIntOrNull() ?: 0
     val valid = amount > 0 && duration in 1..600 && startDateInput.isNotBlank()
@@ -48,33 +45,12 @@ fun NewPlanDialog(
         text = {
             Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("Member: ${member.name} (${member.memberId})", fontWeight = FontWeight.Bold, color = NavyPrimary)
-                if (activeSchemes.isNotEmpty()) {
-                    Box {
-                        OutlinedButton(onClick = { menuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
-                            Text(selectedScheme?.name ?: if (isHindi) "स्कीम चुनें" else "Choose a scheme")
-                        }
-                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                            activeSchemes.forEach { scheme ->
-                                DropdownMenuItem(
-                                    text = { Text("${scheme.name} — ₹${scheme.monthlyAmount.toLong()} / ${scheme.durationMonths} months") },
-                                    onClick = {
-                                        selectedScheme = scheme
-                                        amountInput = scheme.monthlyAmount.toLong().toString()
-                                        durationInput = scheme.durationMonths.toString()
-                                        menuExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    Text(
-                        if (isHindi) "पहले Admin → स्कीम / प्लान में स्कीम बनाएं, या नीचे राशि और अवधि भरें।"
-                        else "No active catalogue scheme yet. You can enter a custom amount and duration below.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    if (isHindi) "नया प्लान Admin द्वारा राशि और अवधि भरकर बनाया जाएगा।"
+                    else "Admin enters the amount and duration for each new plan.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 OutlinedTextField(
                     value = amountInput,
                     onValueChange = { amountInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
