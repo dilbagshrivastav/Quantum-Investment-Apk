@@ -16,6 +16,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import java.net.URLEncoder
 
 sealed class SyncResult {
     data class Success(val message: String, val syncedCount: Int) : SyncResult()
@@ -301,6 +302,42 @@ class GoogleSheetsSyncManager {
         }
     }
 
+
+    suspend fun authenticateMember(
+        webAppUrl: String,
+        identifier: String,
+        pin: String
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val urlValidation = validateWebAppUrl(webAppUrl)
+        if (urlValidation != null) return@withContext Result.failure(Exception(urlValidation))
+        try {
+            val payload = JSONObject().apply {
+                put("action", "authenticateMember")
+                put("identifier", identifier.trim())
+                put("pin", pin)
+            }
+            val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+            val request = Request.Builder()
+                .url(webAppUrl.trim())
+                .header("Accept", "application/json")
+                .post(body)
+                .build()
+            val response = client.newCall(request).execute()
+            val responseBody = response.body?.string().orEmpty()
+            if (!response.isSuccessful || responseBody.isBlank() ||
+                responseBody.contains("<html", ignoreCase = true)) {
+                return@withContext Result.failure(Exception("Unable to authenticate with Google Sheet (HTTP ${response.code})."))
+            }
+            val json = JSONObject(responseBody)
+            if (json.optString("status") != "SUCCESS" || !json.optBoolean("authenticated", false)) {
+                return@withContext Result.failure(Exception(json.optString("message", "Invalid Member ID or PIN.")))
+            }
+            Result.success(json)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     fun validateWebAppUrl(url: String): String? {
         val trimmed = url.trim()
         if (trimmed.isBlank()) {
@@ -566,7 +603,14 @@ class GoogleSheetsSyncManager {
                   return processSyncData(ss, e.parameter.data);
                 }
 
+
                 var action = e && e.parameter ? e.parameter.action : "";
+
+                if (action === "authenticateMember") {
+                  var identifier = e && e.parameter ? String(e.parameter.identifier || "").trim() : "";
+                  var pin = e && e.parameter ? String(e.parameter.pin || "") : "";
+                  return authenticateMemberFromSheet(ss, identifier, pin);
+                }
 
                 if (action === "initAllSheets") {
                   ensureAll7SheetsExist(ss);
@@ -756,6 +800,62 @@ class GoogleSheetsSyncManager {
               return defaultIdx < headers.length ? defaultIdx : 0;
             }
 
+
+            function authenticateMemberFromSheet(ss, identifier, pin) {
+              if (!identifier || !pin) {
+                return ContentService.createTextOutput(JSON.stringify({
+                  status: "ERROR", message: "Member ID and PIN are required."
+                })).setMimeType(ContentService.MimeType.JSON);
+              }
+              var sheet = ss.getSheetByName("Members");
+              if (!sheet || sheet.getLastRow() < 2) {
+                return ContentService.createTextOutput(JSON.stringify({
+                  status: "ERROR", message: "Member account not found."
+                })).setMimeType(ContentService.MimeType.JSON);
+              }
+              var values = sheet.getDataRange().getValues();
+              var headers = values[0];
+              var idIdx = findHeaderIndex(headers, ["memberid", "id", "memberno", "सदस्यid", "सदस्यकोड"], 0);
+              var nameIdx = findHeaderIndex(headers, ["name", "membername", "customername", "नाम"], 1);
+              var mobileIdx = findHeaderIndex(headers, ["mobile", "phone", "mobileno", "मोबाइल"], 2);
+              var sponsorIdx = findHeaderIndex(headers, ["sponsorid", "referralid", "sponsor", "referral"], 3);
+              var dateIdx = findHeaderIndex(headers, ["joiningdate", "date", "दिनांक"], 4);
+              var pinIdx = findHeaderIndex(headers, ["passwordpin", "password", "pin", "पासवर्ड", "पिन"], 5);
+              var statusIdx = findHeaderIndex(headers, ["status", "स्थिति"], 6);
+              var photoIdx = findHeaderIndex(headers, ["photo", "photouri", "profilepic", "image"], 7);
+              var needle = identifier.toLowerCase();
+              var needleDigits = identifier.replace(/\\D/g, "");
+              for (var r = 1; r < values.length; r++) {
+                var row = values[r];
+                var memberId = String(row[idIdx] || "").trim();
+                var name = String(row[nameIdx] || "").trim();
+                var mobile = String(row[mobileIdx] || "").replace(/\\s/g, "");
+                var id = memberId.toLowerCase();
+                var idWithoutQi = id.indexOf("qi") === 0 ? id.substring(2) : id;
+                var match = id === needle ||
+                  idWithoutQi === needle.replace(/^qi/i, "") ||
+                  name.toLowerCase() === needle ||
+                  (needleDigits && mobile.replace(/\\D/g, "") === needleDigits);
+                if (!match) continue;
+                var storedPin = String(row[pinIdx] || "").trim();
+                var status = String(row[statusIdx] || "Active").trim();
+                if (!storedPin || storedPin !== pin || status.toLowerCase() !== "active") break;
+                return ContentService.createTextOutput(JSON.stringify({
+                  status: "SUCCESS", authenticated: true,
+                  member: {
+                    memberId: memberId, name: name,
+                    mobile: String(row[mobileIdx] || "").trim(),
+                    sponsorId: String(row[sponsorIdx] || "").trim(),
+                    joiningDate: String(row[dateIdx] || "").trim(),
+                    status: status, photoUri: String(row[photoIdx] || "").trim()
+                  }
+                })).setMimeType(ContentService.MimeType.JSON);
+              }
+              return ContentService.createTextOutput(JSON.stringify({
+                status: "ERROR", message: "Invalid Member ID or PIN."
+              })).setMimeType(ContentService.MimeType.JSON);
+            }
+
             function doPost(e) {
               var lock = LockService.getScriptLock();
               lock.waitLock(30000);
@@ -779,6 +879,13 @@ class GoogleSheetsSyncManager {
                 // Check if POST was asking for getAllData
                 try {
                   var parsed = JSON.parse(rawContent);
+                  if (parsed && parsed.action === "authenticateMember") {
+                    return authenticateMemberFromSheet(
+                      ss,
+                      String(parsed.identifier || "").trim(),
+                      String(parsed.pin || "")
+                    );
+                  }
                   if (parsed && (parsed.action === "getAllData" || parsed.action === "FETCH_ALL" || parsed.action === "GET_ALL_DATA")) {
                     return getAllDataOutput(ss);
                   }
