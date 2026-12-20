@@ -178,15 +178,17 @@ class QuantumAiAgentService(
                 val customId = params.optString("memberId", "").trim().ifBlank { null }
 
                 try {
+                    val generatedPin = params.optString("passwordPin").ifBlank { (100000 + java.security.SecureRandom().nextInt(900000)).toString() }
                     val memberId = repository.registerMember(
                         name = name,
                         mobile = mobile,
                         sponsorId = sponsorId,
+                        passwordPin = generatedPin,
                         customMemberId = customId
                     )
                     onActionExecuted?.invoke("Added Member $name ($memberId)")
-                    val msg = if (isHindi) "✅ सदस्य सफलतापूर्वक जोड़ा गया: $name (आईडी: $memberId)\n$reply"
-                              else "✅ Member added successfully: $name (ID: $memberId)\n$reply"
+                    val msg = if (isHindi) "✅ सदस्य सफलतापूर्वक जोड़ा गया: $name (आईडी: $memberId)\nअस्थायी PIN: $generatedPin\n$reply"
+                              else "✅ Member added successfully: $name (ID: $memberId)\nTemporary PIN: $generatedPin\n$reply"
                     AgentActionResult.Success(msg, "➕ Member Added: $memberId")
                 } catch (e: Exception) {
                     AgentActionResult.Error("Failed to add member: ${e.message}")
@@ -370,6 +372,7 @@ class QuantumAiAgentService(
                     name = name,
                     mobile = mobile,
                     sponsorId = null,
+                    passwordPin = (100000 + java.security.SecureRandom().nextInt(900000)).toString(),
                     customMemberId = customId
                 )
                 onActionExecuted?.invoke("Added Member $name ($memberId)")
