@@ -69,6 +69,11 @@ function doPost(e) {
     if (!isValidAdminSession(request.sessionToken)) {
       return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
     }
+    if (request.action === "GET_ALL_DATA") return jsonResponse(getAllDataForAdmin(SpreadsheetApp.getActiveSpreadsheet()));
+    if (request.action === "INIT_ALL_SHEETS") {
+      ensureAll7SheetsExist(SpreadsheetApp.getActiveSpreadsheet());
+      return jsonResponse({status:"SUCCESS", message:"All 7 sheets created and verified successfully."});
+    }
     if (request.action === "UPDATE_ADMIN_CREDENTIALS") return updateAdminCredentials(request);
     if (request.action === "DELETE_MEMBER") return deleteMemberFromSheets(request);
     if (request.action === "DELETE_RECORD") return deleteSheetRecord(request);
