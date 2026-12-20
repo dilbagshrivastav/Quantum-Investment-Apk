@@ -61,12 +61,17 @@ fun LoginScreen(
     val isHindi = language == "hi"
 
     // Dynamically select the header image based on the current month for events/festivals
-    val currentMonth = java.time.LocalDate.now().monthValue
-    val headerImageRes = when (currentMonth) {
-        3 -> R.drawable.login_header_holi_1787113523933 // March - Holi
-        8 -> R.drawable.login_header_august_1787113539085 // August - Raksha Bandhan / Independence Day
-        10, 11 -> R.drawable.login_header_diwali_1787113507193 // Oct/Nov - Diwali / Dussehra
-        else -> R.drawable.login_header_illustration_1787108000020 // Default - Navy & Gold
+    val today = java.time.LocalDate.now()
+    val currentMonth = today.monthValue
+    val currentDay = today.dayOfMonth
+    val headerImageRes = when {
+        currentMonth == 12 && currentDay in 20..26 -> R.drawable.login_header_christmas
+        (currentMonth == 12 && currentDay >= 27) || (currentMonth == 1 && currentDay <= 3) -> R.drawable.login_header_newyear
+        currentMonth == 1 && currentDay in 10..14 -> R.drawable.login_header_lohri
+        currentMonth == 3 -> R.drawable.login_header_holi_1787113523933
+        currentMonth == 8 -> R.drawable.login_header_august_1787113539085
+        currentMonth == 10 || currentMonth == 11 -> R.drawable.login_header_diwali_1787113507193
+        else -> R.drawable.login_header_illustration_1787108000020
     }
 
     Column(
