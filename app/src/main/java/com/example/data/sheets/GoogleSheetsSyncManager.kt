@@ -166,20 +166,25 @@ class GoogleSheetsSyncManager {
                     val resultList = mutableListOf<PaymentSheetModel>()
                     for (i in 0 until paymentsArray.length()) {
                         val item = paymentsArray.getJSONObject(i)
-                        resultList.add(
-                            PaymentSheetModel(
-                                installmentId = item.optLong("installmentId", (i + 1).toLong()),
-                                planId = item.optLong("planId", 1L),
-                                memberId = item.optString("memberId", "QI1001"),
-                                monthNumber = item.optInt("monthNumber", 1),
-                                dueDate = item.optString("dueDate", ""),
-                                amount = item.optDouble("amount", 500.0),
-                                status = item.optString("status", "Pending"),
-                                paymentDate = item.optString("paymentDate").ifBlank { null },
-                                transactionNumber = item.optString("transactionNumber").ifBlank { null },
-                                remarks = item.optString("remarks").ifBlank { null }
+                        val installmentId = item.optLong("installmentId", 0L)
+                        val planId = item.optLong("planId", 0L)
+                        val memberId = item.optString("memberId", "").trim()
+                        if (installmentId > 0L && planId > 0L && memberId.isNotBlank()) {
+                            resultList.add(
+                                PaymentSheetModel(
+                                    installmentId = installmentId,
+                                    planId = planId,
+                                    memberId = memberId,
+                                    monthNumber = item.optInt("monthNumber", 1),
+                                    dueDate = item.optString("dueDate", ""),
+                                    amount = item.optDouble("amount", 0.0),
+                                    status = item.optString("status", "Pending"),
+                                    paymentDate = item.optString("paymentDate").ifBlank { null },
+                                    transactionNumber = item.optString("transactionNumber").ifBlank { null },
+                                    remarks = item.optString("remarks").ifBlank { null }
+                                )
                             )
-                        )
+                        }
                     }
                     Log.d(TAG, "Successfully parsed ${resultList.size} payment records from Google Sheet")
                     return@withContext Result.success(resultList)
