@@ -124,9 +124,8 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         try {
             val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
             val savedUser = prefs.getString("admin_username", "") ?: ""
-            val savedPass = prefs.getString("admin_password", "") ?: ""
             _adminUsername.value = savedUser
-            _adminPassword.value = savedPass
+            _adminPassword.value = ""
         } catch (e: Exception) {
             Log.e("QuantumViewModel", "Error loading admin credentials", e)
         }
@@ -646,100 +645,75 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     fun loginAdmin(usernameInput: String, passwordInput: String) {
         viewModelScope.launch {
             val user = usernameInput.trim()
-            val pass = passwordInput.trim()
-
+            val pass = passwordInput
             if (user.isBlank() || pass.isBlank()) {
-                _loginError.value = if (_language.value == "hi")
-                    "कृपया एडमिन यूजरनेम और पासवर्ड दर्ज करें"
-                else
-                    "Please enter Admin Username and Password"
+                _loginError.value = if (_language.value == "hi") "कृपया एडमिन यूजरनेम और पासवर्ड दर्ज करें" else "Please enter Admin Username and Password"
                 return@launch
             }
-
-            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
-            val savedUsername = prefs.getString("admin_username", _adminUsername.value) ?: _adminUsername.value
-            val savedPassword = prefs.getString("admin_password", _adminPassword.value) ?: _adminPassword.value
-
-            val adminFromDb = repository.getMemberDirect("ADMIN001")
-            val expectedUser = if (savedUsername.isNotBlank()) savedUsername else (adminFromDb?.name ?: "admin")
-            val expectedPass = if (savedPassword.isNotBlank()) savedPassword else (adminFromDb?.passwordPin?.trim().orEmpty())
-
-            val isValidUser = user.equals(expectedUser, ignoreCase = true) || 
-                              (expectedUser.equals("admin", ignoreCase = true) && user.equals("admin001", ignoreCase = true))
-
-            val isValidPass = pass == expectedPass
-
-            if (isValidUser && isValidPass) {
-                val adminMember = MemberEntity(
-                    memberId = "ADMIN001",
-                    name = expectedUser,
-                    mobile = "9999999999",
-                    joiningDate = "01-01-2026",
-                    passwordPin = expectedPass,
-                    isAdmin = true,
-                    status = "Active"
-                )
-                _currentUser.value = adminMember
-                _isAdminLoggedIn.value = true
-                _loginError.value = null
-                syncFromGoogleSheet()
-            } else {
-                _loginError.value = if (_language.value == "hi")
-                    "गलत एडमिन यूजरनेम या पासवर्ड!"
-                else
-                    "Invalid Admin Credentials! Please enter correct username and password."
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            if (url.isBlank()) {
+                _loginError.value = "Google Sheets Web App URL is not configured."
+                return@launch
             }
+            _loginError.value = null
+            _isSyncing.value = true
+            val result = withTimeoutOrNull(20000L) { syncManager.authenticateAdmin(url, user, pass) }
+            _isSyncing.value = false
+            if (result == null) {
+                _loginError.value = "Admin login request timed out."
+                return@launch
+            }
+            if (result.isFailure) {
+                _loginError.value = result.exceptionOrNull()?.message ?: "Invalid administrator credentials."
+                return@launch
+            }
+            val response = result.getOrNull() ?: run {
+                _loginError.value = "Empty admin login response."
+                return@launch
+            }
+            val token = response.optString("sessionToken")
+            if (token.isBlank()) {
+                _loginError.value = "Admin server did not issue a session."
+                return@launch
+            }
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            prefs.edit().putString("admin_username", response.optString("username", user))
+                .putString("admin_session_token", token)
+                .remove("admin_password").commit()
+            _adminUsername.value = response.optString("username", user)
+            _adminPassword.value = ""
+            _currentUser.value = MemberEntity(
+                memberId = "ADMIN001", name = _adminUsername.value, mobile = "",
+                joiningDate = "", passwordPin = "", isAdmin = true, status = "Active"
+            )
+            _isAdminLoggedIn.value = true
+            _loginError.value = null
+            syncFromGoogleSheet()
         }
     }
 
     fun updateAdminCredentials(newUsername: String, newPasswordPin: String, onResult: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             val user = newUsername.trim()
-            val pass = newPasswordPin.trim()
-
-            if (user.isBlank() || pass.isBlank()) {
-                onResult(false, if (_language.value == "hi") "यूजरनेम और पासवर्ड खाली नहीं हो सकते।" else "Username and password cannot be empty.")
+            val pass = newPasswordPin
+            if (user.length < 3 || pass.length < 10) {
+                onResult(false, "Admin username must be 3+ characters and password must be 10+ characters.")
                 return@launch
             }
-
-            try {
-                // Save to SharedPreferences synchronously with commit()
-                val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
-                val committed = prefs.edit()
-                    .putString("admin_username", user)
-                    .putString("admin_password", pass)
-                    .commit()
-
-                _adminUsername.value = user
-                _adminPassword.value = pass
-
-                // Save to Room DB as ADMIN001
-                val adminEntity = MemberEntity(
-                    memberId = "ADMIN001",
-                    name = user,
-                    mobile = "9999999999",
-                    joiningDate = "01-01-2026",
-                    passwordPin = pass,
-                    isAdmin = true,
-                    status = "Active"
-                )
-                repository.insertMemberDirect(adminEntity)
-
-                if (_isAdminLoggedIn.value) {
-                    _currentUser.value = adminEntity
-                }
-
-                addAuditLog("Admin credentials updated (Username: $user)", "Security")
-
-                val successMsg = if (_language.value == "hi") 
-                    "एडमिन यूजरनेम ($user) और पासवर्ड सफलतापूर्वक अपडेट हो गया है!" 
-                else 
-                    "Admin username ($user) and password updated successfully!"
-
-                onResult(true, successMsg)
-            } catch (e: Exception) {
-                onResult(false, e.localizedMessage ?: "Failed to update admin credentials.")
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val result = syncManager.updateAdminCredentials(url, token, user, pass)
+            if (result.isFailure) {
+                onResult(false, result.exceptionOrNull()?.message ?: "Failed to update admin credentials.")
+                return@launch
             }
+            prefs.edit().putString("admin_username", user).remove("admin_password").remove("admin_session_token").commit()
+            _adminUsername.value = user
+            _adminPassword.value = ""
+            _isAdminLoggedIn.value = false
+            _currentUser.value = null
+            onResult(true, result.getOrNull() ?: "Admin credentials updated. Please sign in again.")
         }
     }
 
@@ -1084,6 +1058,11 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
             val targetUrl = config?.webAppUrl?.takeIf { it.isNotBlank() }
                 ?: "https://script.google.com/macros/s/AKfycbxoGneNATpyVyjjYL44Ot1O_5GjnmorrHt39tV5L1hR-9ZTLbZJsosUHzMc0WtUhPKXsA/exec"
 
+            val adminToken = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE).getString("admin_session_token", "").orEmpty()
+            if (adminToken.isBlank()) {
+                _syncMessage.value = "Admin sign-in required before changing Google Sheet records."
+                return@launch
+            }
             _isSyncing.value = true
             _syncMessage.value = "Connecting & syncing with Google Sheets..."
 
@@ -1096,7 +1075,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
                 val assets = repository.getAllAssetsDirect()
                 val sips = repository.getAllSipTransactionsDirect()
-                val result = syncManager.syncWithGoogleSheets(targetUrl, members, plans, installments, winners, announcements, assets, sips)
+                val result = syncManager.syncWithGoogleSheets(targetUrl, members, plans, installments, winners, announcements, assets, sips, getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE).getString("admin_session_token", "").orEmpty())
 
                 _isSyncing.value = false
                 when (result) {
@@ -1137,7 +1116,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
             try {
                 // Step 1: Pull from Google Sheet
-                val fetchResult = syncManager.fetchDataFromSheet(url)
+                val fetchResult = syncManager.fetchDataFromSheet(url, getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE).getString("admin_session_token", "").orEmpty())
                 if (fetchResult.isSuccess) {
                     val json = fetchResult.getOrNull()
                     if (json != null) {
@@ -1155,7 +1134,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
                 val assets = repository.getAllAssetsDirect()
                 val sips = repository.getAllSipTransactionsDirect()
-                val pushResult = syncManager.syncWithGoogleSheets(url, members, plans, installments, winners, announcements, assets, sips)
+                val pushResult = syncManager.syncWithGoogleSheets(url, members, plans, installments, winners, announcements, assets, sips, getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE).getString("admin_session_token", "").orEmpty())
                 _isSyncing.value = false
 
                 when (pushResult) {
