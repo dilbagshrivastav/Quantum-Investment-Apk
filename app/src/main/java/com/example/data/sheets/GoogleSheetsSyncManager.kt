@@ -16,6 +16,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import java.net.URLEncoder
 
 sealed class SyncResult {
     data class Success(val message: String, val syncedCount: Int) : SyncResult()
@@ -297,6 +298,38 @@ class GoogleSheetsSyncManager {
             Result.failure(Exception("Invalid or empty response from Google Sheet Web App: $responseBody"))
         } catch (e: Exception) {
             Log.e(TAG, "fetchDataFromSheet failed", e)
+            Result.failure(e)
+        }
+    }
+
+
+    suspend fun authenticateMember(
+        webAppUrl: String,
+        identifier: String,
+        pin: String
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val urlValidation = validateWebAppUrl(webAppUrl)
+        if (urlValidation != null) return@withContext Result.failure(Exception(urlValidation))
+        try {
+            val encodedIdentifier = URLEncoder.encode(identifier.trim(), "UTF-8")
+            val encodedPin = URLEncoder.encode(pin, "UTF-8")
+            val fullUrl = "${webAppUrl.trim()}?action=authenticateMember&identifier=$encodedIdentifier&pin=$encodedPin"
+            val request = Request.Builder()
+                .url(fullUrl)
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            val response = client.newCall(request).execute()
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful || body.isBlank() || body.contains("<html", ignoreCase = true)) {
+                return@withContext Result.failure(Exception("Unable to authenticate with Google Sheet (HTTP ${response.code})."))
+            }
+            val json = JSONObject(body)
+            if (json.optString("status") != "SUCCESS" || !json.optBoolean("authenticated", false)) {
+                return@withContext Result.failure(Exception(json.optString("message", "Invalid Member ID or PIN.")))
+            }
+            Result.success(json)
+        } catch (e: Exception) {
             Result.failure(e)
         }
     }
