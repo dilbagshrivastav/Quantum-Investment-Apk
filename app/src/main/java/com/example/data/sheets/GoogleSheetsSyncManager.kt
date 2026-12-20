@@ -103,91 +103,39 @@ class GoogleSheetsSyncManager {
     }
 
     suspend fun fetchPaymentRecordsFromSheet(
-        webAppUrl: String
+        webAppUrl: String,
+        adminSessionToken: String
     ): Result<List<PaymentSheetModel>> = withContext(Dispatchers.IO) {
-        val urlValidation = validateWebAppUrl(webAppUrl)
-        if (urlValidation != null) {
-            Log.e(TAG, "fetchPaymentRecordsFromSheet: $urlValidation")
-            return@withContext Result.failure(Exception(urlValidation))
-        }
-
-        try {
-            val fullUrl = "${webAppUrl.trim()}?action=getPayments"
-            Log.d(TAG, "GET request to Apps Script: $fullUrl")
-
-            val request = Request.Builder()
-                .url(fullUrl)
-                .get()
-                .build()
-
-            var response = client.newCall(request).execute()
-            Log.d(TAG, "HTTP Response code: ${response.code}, message: ${response.message}")
-
-            if (response.code in 300..399) {
-                val redirectUrl = response.header("Location")
-                if (!redirectUrl.isNullOrBlank()) {
-                    Log.d(TAG, "Following redirect to: $redirectUrl")
-                    val redirectRequest = Request.Builder().url(redirectUrl).get().build()
-                    response = client.newCall(redirectRequest).execute()
-                    Log.d(TAG, "Redirected HTTP Response code: ${response.code}")
-                }
-            }
-
-            val responseBody = response.body?.string() ?: ""
-            Log.d(TAG, "Response Body: $responseBody")
-
-            if (responseBody.contains("<html", ignoreCase = true) || responseBody.contains("<!DOCTYPE", ignoreCase = true)) {
-                val cleanErr = "Sheet URL returned HTML error page (HTTP ${response.code})."
-                Log.e(TAG, cleanErr)
-                return@withContext Result.failure(Exception(cleanErr))
-            }
-
-            if (response.isSuccessful && responseBody.isNotBlank()) {
-                val json = JSONObject(responseBody)
-                if (json.optString("status") == "ERROR") {
-                    val errMsg = json.optString("message", "Apps Script returned error status")
-                    Log.e(TAG, "Apps Script Error: $errMsg")
-                    return@withContext Result.failure(Exception(errMsg))
-                }
-
-                val paymentsArray = json.optJSONArray("payments") 
-                    ?: json.optJSONArray("installments")
-
-                if (paymentsArray != null) {
-                    val resultList = mutableListOf<PaymentSheetModel>()
-                    for (i in 0 until paymentsArray.length()) {
-                        val item = paymentsArray.getJSONObject(i)
-                        val installmentId = item.optLong("installmentId", 0L)
-                        val planId = item.optLong("planId", 0L)
-                        val memberId = item.optString("memberId", "").trim()
-                        if (installmentId > 0L && planId > 0L && memberId.isNotBlank()) {
-                            resultList.add(
-                                PaymentSheetModel(
-                                    installmentId = installmentId,
-                                    planId = planId,
-                                    memberId = memberId,
-                                    monthNumber = item.optInt("monthNumber", 1),
-                                    dueDate = item.optString("dueDate", ""),
-                                    amount = item.optDouble("amount", 0.0),
-                                    status = item.optString("status", "Pending"),
-                                    paymentDate = item.optString("paymentDate").ifBlank { null },
-                                    transactionNumber = item.optString("transactionNumber").ifBlank { null },
-                                    remarks = item.optString("remarks").ifBlank { null }
-                                )
-                            )
+        if (adminSessionToken.isBlank()) return@withContext Result.failure(Exception("Administrator sign-in required."))
+        val dataResult = fetchDataFromSheet(webAppUrl, adminSessionToken)
+        dataResult.fold(
+            onSuccess = { json ->
+                try {
+                    val payments = json.optJSONArray("payments") ?: JSONArray()
+                    val records = buildList {
+                        for (i in 0 until payments.length()) {
+                            val item = payments.optJSONObject(i) ?: continue
+                            add(PaymentSheetModel(
+                                installmentId = item.optString("installmentId"),
+                                planId = item.optString("planId"),
+                                memberId = item.optString("memberId"),
+                                monthNumber = item.optInt("monthNumber"),
+                                dueDate = item.optString("dueDate"),
+                                amount = item.optDouble("amount"),
+                                status = item.optString("status"),
+                                paymentDate = item.optString("paymentDate"),
+                                transactionNumber = item.optString("transactionNumber"),
+                                remarks = item.optString("remarks")
+                            ))
                         }
                     }
-                    Log.d(TAG, "Successfully parsed ${resultList.size} payment records from Google Sheet")
-                    return@withContext Result.success(resultList)
+                    Result.success(records)
+                } catch (e: Exception) {
+                    Result.failure(e)
                 }
-            }
-            val errMessage = "No payment records array returned from sheet. Response: $responseBody"
-            Log.e(TAG, errMessage)
-            Result.failure(Exception(errMessage))
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to fetch payment records from sheet", e)
-            Result.failure(e)
-        }
+            },
+            onFailure = { Result.failure(it) }
+        )
     }
 
     suspend fun fetchDataFromSheet(
