@@ -12,6 +12,7 @@ import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.pow
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalculatorsScreen(language: String) {
     val hi = language == "hi"
