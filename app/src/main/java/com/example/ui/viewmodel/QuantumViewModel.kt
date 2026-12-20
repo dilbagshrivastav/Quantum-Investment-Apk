@@ -276,23 +276,22 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         updatedWinner: WinnerModel,
         setAsActive: Boolean = false
     ) {
-        val currentList = _allWinners.value.toMutableList()
-        val index = currentList.indexOfFirst { it.monthName.equals(originalMonthName, ignoreCase = true) }
-        if (index >= 0) {
-            currentList[index] = updatedWinner
-        } else {
-            currentList.add(0, updatedWinner)
+        viewModelScope.launch {
+            val makeActive = setAsActive || _thisMonthWinner.value?.monthName.equals(originalMonthName, ignoreCase = true)
+            val result = saveWinnerToSheet(updatedWinner, makeActive)
+            if (result.isFailure) {
+                _syncMessage.value = result.exceptionOrNull()?.message ?: "Winner update failed."
+                return@launch
+            }
+            val current = _allWinners.value.filterNot {
+                it.monthName.equals(originalMonthName, true) || it.monthName.equals(updatedWinner.monthName, true)
+            }
+            val updated = listOf(updatedWinner) + current
+            val active = if (makeActive) updatedWinner else _thisMonthWinner.value
+            persistWinners(updated, active)
+            addAuditLog("Updated Winner Entry " + updatedWinner.name + " for " + updatedWinner.monthName, "Winners")
+            _syncMessage.value = "Winner updated in Google Sheet."
         }
-
-        val active = if (setAsActive || _thisMonthWinner.value?.monthName.equals(originalMonthName, ignoreCase = true)) {
-            updatedWinner
-        } else {
-            _thisMonthWinner.value
-        }
-
-        persistWinners(currentList, active)
-        addAuditLog("Updated Winner Entry ${updatedWinner.name} for ${updatedWinner.monthName}", "Winners")
-        triggerGoogleSheetsSync()
     }
 
     fun deleteWinnerEntry(monthName: String) {
@@ -313,10 +312,16 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setActiveWinner(winner: WinnerModel) {
-        val currentList = _allWinners.value
-        persistWinners(currentList, winner)
-        addAuditLog("Set Active Winner to ${winner.name} (${winner.monthName})", "Winners")
-        triggerGoogleSheetsSync()
+        viewModelScope.launch {
+            val result = saveWinnerToSheet(winner, true)
+            if (result.isFailure) {
+                _syncMessage.value = result.exceptionOrNull()?.message ?: "Could not set active winner."
+                return@launch
+            }
+            persistWinners(_allWinners.value, winner)
+            addAuditLog("Set Active Winner to " + winner.name + " (" + winner.monthName + ")", "Winners")
+            _syncMessage.value = "Active winner updated in Google Sheet."
+        }
     }
 
     private fun loadSavedAnnouncements() {
@@ -1498,6 +1503,28 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
             if (winnerList.isNotEmpty()) {
                 persistWinners(winnerList, winnerList.firstOrNull())
             }
+        }
+
+        val schemesArray = json.optJSONArray("schemes")
+        if (schemesArray != null) {
+            val loadedSchemes = mutableListOf<SchemeModel>()
+            for (i in 0 until schemesArray.length()) {
+                val item = schemesArray.optJSONObject(i) ?: continue
+                val name = extractString(item, "name", "schemeName")
+                if (name.isBlank()) continue
+                loadedSchemes.add(
+                    SchemeModel(
+                        schemeId = extractString(item, "schemeId", "id"),
+                        name = name,
+                        monthlyAmount = parseToDouble(item, "monthlyAmount", "amount", default = 0.0),
+                        durationMonths = item.optInt("durationMonths", 0),
+                        expectedReturn = parseToDouble(item, "expectedReturn", "returnPercent", default = 0.0),
+                        description = extractString(item, "description"),
+                        status = extractString(item, "status").ifBlank { "Active" }
+                    )
+                )
+            }
+            _schemes.value = loadedSchemes
         }
 
         if (announcements != null && announcements.length() > 0) {
