@@ -38,11 +38,14 @@ jobs:
       - name: Build debug APK
         run: gradle assembleDebug
 
+      - name: Name test APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/QuantumInvestment_Test_v2.6.apk
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: quantum-investment-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: QuantumInvestment_Test_v2.6
+          path: app/build/outputs/apk/debug/QuantumInvestment_Test_v2.6.apk
           if-no-files-found: error
           retention-days: 7
 
