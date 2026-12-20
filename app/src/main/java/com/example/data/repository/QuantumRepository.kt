@@ -111,6 +111,13 @@ class QuantumRepository(
         memberDao.clearAllCachedMemberPins()
     }
 
+    suspend fun clearSheetManagedData() {
+        memberDao.deleteAllMembers()
+        repaymentDao.deleteAllRepayments()
+        assetDao.deleteAllAssets()
+        sipTransactionDao.deleteAllTransactions()
+    }
+
     suspend fun retainOnlyMemberData(memberId: String) {
         memberDao.deleteAllMembersExcept(memberId)
         repaymentDao.deleteRepaymentsExceptMember(memberId)
