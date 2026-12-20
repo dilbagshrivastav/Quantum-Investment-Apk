@@ -352,6 +352,15 @@ class GoogleSheetsSyncManager {
         return postAdminAction(webAppUrl, adminSessionToken, "UPSERT_WINNER", fields)
     }
 
+    suspend fun saveTradingTrade(
+        webAppUrl: String,
+        adminSessionToken: String,
+        trade: JSONObject
+    ): Result<String> = postAdminAction(
+        webAppUrl, adminSessionToken, "SAVE_TRADING_TRADE",
+        JSONObject().put("trade", trade)
+    )
+
     suspend fun saveSchemeRecord(
         webAppUrl: String,
         adminSessionToken: String,
