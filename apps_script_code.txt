@@ -296,6 +296,14 @@ function doPost(e) {
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
+    var requestData = JSON.parse(rawData);
+    if (requestData.action === "authenticateMember") {
+      return authenticateMemberFromSheet(
+        ss,
+        String(requestData.identifier || "").trim(),
+        String(requestData.pin || "")
+      );
+    }
     return processSyncData(ss, rawData);
 
   } catch (err) {
