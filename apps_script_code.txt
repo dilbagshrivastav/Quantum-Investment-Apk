@@ -449,13 +449,14 @@ function processSyncData(ss, rawData) {
       var mId = String(m.memberId || "").trim();
       var idKey = mId.toLowerCase();
       var targetRow = existingIds[idKey];
+      var existingPin = targetRow ? String(mSheet.getRange(targetRow, 6).getValue() || "") : "";
       var rowValues = [
         mId,
         m.name || "",
         m.mobile || "",
         m.sponsorId || "",
         m.joiningDate || "",
-        m.passwordPin || "",
+        m.passwordPin || existingPin,
         m.status || "Active",
         m.photoUri || ""
       ];
