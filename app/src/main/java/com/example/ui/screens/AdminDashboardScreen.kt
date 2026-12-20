@@ -473,43 +473,34 @@ fun AdminDashboardScreen(
             }
         }
 
-        // Quick Admin Nav Shortcuts
+        // Large colourful admin action tiles
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onNavigateToRepayments,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NavyPrimary)
-                ) {
-                    Icon(Icons.Default.PriceCheck, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(if (isHindi) "पेआउट्स" else "Repayments", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = if (isHindi) "क्विक मैनेजमेंट" else "QUICK MANAGEMENT",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AdminActionTile(if (isHindi) "सदस्य" else "Members", Icons.Default.Groups, Color(0xFFEAF1FF), Color(0xFF2457C5), onNavigateToMembers, Modifier.weight(1f))
+                    AdminActionTile(if (isHindi) "नया सदस्य" else "Add Member", Icons.Default.PersonAdd, Color(0xFFE9F8EF), Color(0xFF16834A), onAddMemberClick, Modifier.weight(1f))
                 }
-
-                OutlinedButton(
-                    onClick = onNavigateToReports,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NavyPrimary)
-                ) {
-                    Icon(Icons.Default.Summarize, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(if (isHindi) "रिपोर्ट्स" else "Reports", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AdminActionTile(if (isHindi) "पेमेंट एंट्री" else "Payments", Icons.Default.Payments, Color(0xFFFFF2E5), Color(0xFFCB6A13), onRecordPaymentClick, Modifier.weight(1f))
+                    AdminActionTile(if (isHindi) "एसेट्स" else "Assets", Icons.Default.AccountBalance, Color(0xFFEDEBFF), Color(0xFF6550B8), onNavigateToAssets, Modifier.weight(1f))
                 }
-
-                OutlinedButton(
-                    onClick = onNavigateToAuditLogs,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NavyPrimary)
-                ) {
-                    Icon(Icons.Default.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(if (isHindi) "ऑडिट" else "Audit Logs", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AdminActionTile(if (isHindi) "SIP / डिविडेंड" else "SIP & Dividend", Icons.Default.TrendingUp, Color(0xFFE6F8F5), Color(0xFF087E72), onNavigateToBulkSip, Modifier.weight(1f))
+                    AdminActionTile(if (isHindi) "पेआउट्स" else "Repayments", Icons.Default.PriceCheck, Color(0xFFFFEAF0), Color(0xFFB83259), onNavigateToRepayments, Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AdminActionTile(if (isHindi) "रिपोर्ट्स" else "Reports", Icons.Default.Summarize, Color(0xFFEAF5FF), Color(0xFF1676AE), onNavigateToReports, Modifier.weight(1f))
+                    AdminActionTile(if (isHindi) "ऑडिट लॉग" else "Audit Logs", Icons.Default.AdminPanelSettings, Color(0xFFF0EDF5), Color(0xFF69577D), onNavigateToAuditLogs, Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AdminActionTile(if (isHindi) "विजेता रिकॉर्ड" else "Winners", Icons.Default.EmojiEvents, Color(0xFFFFF6D9), Color(0xFFB77A00), { showManageWinnersDialog = true }, Modifier.weight(1f))
+                    AdminActionTile(if (isHindi) "घोषणाएँ" else "Announcements", Icons.Default.Campaign, Color(0xFFE6F7FF), Color(0xFF087BA5), { showManageAnnouncementsDialog = true }, Modifier.weight(1f))
                 }
             }
         }
@@ -1317,5 +1308,40 @@ fun AdminDashboardScreen(
                 onSetActiveAnnouncement?.invoke(ann)
             }
         )
+    }
+}
+
+
+@Composable
+private fun AdminActionTile(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    backgroundColor: Color,
+    iconColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.height(112.dp).clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = backgroundColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Surface(
+                shape = RoundedCornerShape(15.dp),
+                color = Color.White.copy(alpha = 0.78f),
+                modifier = Modifier.size(48.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = title, tint = iconColor, modifier = Modifier.size(28.dp))
+                }
+            }
+            Text(title, color = Color(0xFF172033), fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+        }
     }
 }
