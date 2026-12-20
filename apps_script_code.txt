@@ -42,7 +42,7 @@ function doGet(e) {
               mobile: String(row[mobIdx] !== undefined ? row[mobIdx] : "").trim(),
               sponsorId: String(row[spIdx] !== undefined ? row[spIdx] : "").trim(),
               joiningDate: String(row[dateIdx] !== undefined ? row[dateIdx] : "").trim(),
-              passwordPin: String(row[pinIdx] !== undefined ? row[pinIdx] : "12345").trim(),
+              passwordPin: String(row[pinIdx] !== undefined ? row[pinIdx] : "").trim(),
               status: String(row[statIdx] !== undefined ? row[statIdx] : "Active").trim(),
               photoUri: String(row[photoIdx] !== undefined ? row[photoIdx] : "").trim()
             });
@@ -248,7 +248,7 @@ function processSyncData(ss, rawData) {
         m.mobile || "",
         m.sponsorId || "",
         m.joiningDate || "",
-        m.passwordPin || "12345",
+        m.passwordPin || "",
         m.status || "Active",
         m.photoUri || ""
       ];
