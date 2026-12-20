@@ -116,8 +116,8 @@ class GoogleSheetsSyncManager {
                         for (i in 0 until payments.length()) {
                             val item = payments.optJSONObject(i) ?: continue
                             add(PaymentSheetModel(
-                                installmentId = item.optString("installmentId"),
-                                planId = item.optString("planId"),
+                                installmentId = item.optLong("installmentId"),
+                                planId = item.optLong("planId"),
                                 memberId = item.optString("memberId"),
                                 monthNumber = item.optInt("monthNumber"),
                                 dueDate = item.optString("dueDate"),
