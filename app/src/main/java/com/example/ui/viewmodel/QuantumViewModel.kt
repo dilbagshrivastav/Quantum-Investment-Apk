@@ -182,16 +182,9 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 }
                 _allWinners.value = winnerList
             } else {
-                val defaultWinner = WinnerModel(
-                    memberId = "QI1005",
-                    name = "Ramesh Kumar",
-                    monthName = "Month 8 (August 2026)",
-                    prizeAmount = "₹12,000",
-                    dateAnnounced = "13-08-2026",
-                    remarks = "Committee Lucky Draw Winner"
-                )
-                _thisMonthWinner.value = defaultWinner
-                _allWinners.value = listOf(defaultWinner)
+                // Do not fabricate a winner when the sheet or saved records are empty.
+                _thisMonthWinner.value = null
+                _allWinners.value = emptyList()
             }
         } catch (e: Exception) {
             Log.e("QuantumViewModel", "Error loading saved winners", e)
@@ -323,24 +316,9 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
 
-            if (list.isEmpty()) {
-                val defaultAnn = AnnouncementModel(
-                    id = "ANN_01",
-                    title = "📢 कुर्रतुल ऐन कमेटी - आवश्यक मासिक सूचना",
-                    message = "सभी सम्मानित सदस्यों को सूचित किया जाता है कि अगस्त 2026 की मासिक किस्त जमा करने की अंतिम तिथि 10 अगस्त है।\n\nकृपया समय पर अपनी ₹500 की किस्त जमा करें और इस माह के ₹12,000 के मासिक लकी ड्रॉ में भाग लें।\n\nनए सदस्यों को अपनी स्पॉन्सर ID से जोड़ें और 3-स्तरीय कमीशन (L1: ₹50, L2: ₹30, L3: ₹20) प्राप्त करें।",
-                    datePosted = "01-08-2026",
-                    category = "Notice",
-                    isActive = true,
-                    mustAcknowledgeOnLogin = true,
-                    author = "Qurratulain Committee Management"
-                )
-                list.add(defaultAnn)
-                persistAnnouncements(list, defaultAnn)
-            } else {
-                val active = list.firstOrNull { it.isActive } ?: list.firstOrNull()
-                _announcements.value = list
-                _activeAnnouncement.value = active
-            }
+            val active = list.firstOrNull { it.isActive }
+            _announcements.value = list
+            _activeAnnouncement.value = active
         } catch (e: Exception) {
             Log.e("QuantumViewModel", "Error loading announcements", e)
         }
@@ -1408,7 +1386,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                         mobile = mobile.ifBlank { existing.mobile },
                         sponsorId = sponsorId.ifBlank { existing.sponsorId ?: "" }.ifBlank { null },
                         joiningDate = jDate.ifBlank { existing.joiningDate },
-                        passwordPin = pPin.ifBlank { existing.passwordPin }.ifBlank { "12345" },
+                        passwordPin = pPin.ifBlank { existing.passwordPin },
                         status = stat.ifBlank { existing.status },
                         photoUri = if (photoUri.isNotBlank()) photoUri else existing.photoUri
                     ) ?: com.example.data.db.MemberEntity(
@@ -1417,7 +1395,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                         mobile = mobile,
                         sponsorId = sponsorId.ifBlank { null },
                         joiningDate = jDate.ifBlank { "01-01-2026" },
-                        passwordPin = pPin.ifBlank { "12345" },
+                        passwordPin = pPin,
                         status = stat.ifBlank { "Active" },
                         photoUri = photoUri.ifBlank { null }
                     )
