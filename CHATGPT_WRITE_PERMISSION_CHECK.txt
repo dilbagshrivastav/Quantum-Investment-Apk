@@ -1,0 +1,2 @@
+GitHub write permission verified for the Quantum Investment project.
+This file is isolated on the chatgpt-write-permission-check branch and does not change main.
