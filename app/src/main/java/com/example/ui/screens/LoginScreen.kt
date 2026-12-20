@@ -32,6 +32,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 
 import android.content.Context
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,6 +57,7 @@ fun LoginScreen(
     var isAdminMode by remember { mutableStateOf(false) }
     var adminUsernameInput by remember { mutableStateOf("") }
     var adminPasswordInput by remember { mutableStateOf("") }
+    var adminPasswordVisible by remember { mutableStateOf(false) }
     var showSheetUrlDialog by remember { mutableStateOf(false) }
     var sheetUrlInput by remember { mutableStateOf("") }
 
@@ -233,7 +237,7 @@ fun LoginScreen(
                         onValueChange = { memberIdInput = it; onClearError() },
                         label = { Text(if (isHindi) "सदस्य ID *" else "Member ID *") },
                         leadingIcon = { Icon(Icons.Default.Badge, contentDescription = null, tint = NavyPrimary) },
-                        modifier = Modifier.fillMaxWidth().testTag("member_id_input"),
+                        modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username }.testTag("member_id_input"),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp)
                     )
@@ -255,7 +259,7 @@ fun LoginScreen(
                         },
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth().testTag("member_pin_input"),
+                        modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password }.testTag("member_pin_input"),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp)
                     )
@@ -278,7 +282,7 @@ fun LoginScreen(
                         onValueChange = { adminUsernameInput = it; onClearError() },
                         label = { Text(if (isHindi) "एडमिन यूजरनेम *" else "Admin Username *") },
                         leadingIcon = { Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = NavyPrimary) },
-                        modifier = Modifier.fillMaxWidth().testTag("admin_username_input"),
+                        modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username }.testTag("admin_username_input"),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp)
                     )
@@ -290,9 +294,17 @@ fun LoginScreen(
                         onValueChange = { adminPasswordInput = it; onClearError() },
                         label = { Text(if (isHindi) "एडमिन पासवर्ड *" else "Admin Password *") },
                         leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = NavyPrimary) },
-                        visualTransformation = PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { adminPasswordVisible = !adminPasswordVisible }) {
+                                Icon(
+                                    imageVector = if (adminPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                    contentDescription = if (adminPasswordVisible) "Hide password" else "Show password"
+                                )
+                            }
+                        },
+                        visualTransformation = if (adminPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth().testTag("admin_password_input"),
+                        modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password }.testTag("admin_password_input"),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp)
                     )
