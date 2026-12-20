@@ -512,6 +512,10 @@ function authenticateMember(request) {
     }
   }
 
+  var sharedData = getAllDataForAdmin(ss);
+  var memberSipTransactions = (sharedData.sip_transactions || []).filter(function(item) {
+    return String(item.memberId || "").trim().toLowerCase() === matched.memberId.toLowerCase();
+  });
   return jsonResponse({
     status:"SUCCESS",
     authenticated:true,
@@ -519,10 +523,10 @@ function authenticateMember(request) {
     plans:plans,
     payments:payments,
     installments:payments,
-    winners:[],
-    announcements:[],
-    assets:[],
-    sip_transactions:[]
+    winners:sharedData.winners || [],
+    announcements:sharedData.announcements || [],
+    assets:sharedData.assets || [],
+    sip_transactions:memberSipTransactions
   });
 }
 
