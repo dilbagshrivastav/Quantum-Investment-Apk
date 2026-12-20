@@ -64,6 +64,7 @@ function doPost(e) {
 
     var request = JSON.parse(rawData);
     if (request.action === "AUTH_MEMBER") return authenticateMember(request);
+    if (request.action === "CHANGE_MEMBER_PIN") return changeMemberPin(request);
     if (request.action === "AUTH_ADMIN") return authenticateAdmin(request);
     if (!isValidAdminSession(request.sessionToken)) {
       return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
@@ -319,6 +320,41 @@ function getAllDataForAdmin(ss) {
         assets: astList,
         sip_transactions: sipList
       };
+}
+
+function changeMemberPin(request) {
+  var memberId = String(request.memberId || "").trim();
+  var currentPin = String(request.currentPin || "").trim();
+  var newPin = String(request.newPin || "").trim();
+  if (!memberId || !currentPin || newPin.length < 4) {
+    return jsonResponse({status:"ERROR", message:"Member ID, current PIN and a new PIN of at least 4 characters are required."});
+  }
+  var cache = CacheService.getScriptCache();
+  var key = "member_pin_change_" + Utilities.base64EncodeWebSafe(
+    Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, memberId.toLowerCase())
+  ).substring(0, 40);
+  var attempts = Number(cache.get(key) || "0");
+  if (attempts >= 5) return jsonResponse({status:"ERROR", message:"Too many PIN change attempts. Try again in 15 minutes."});
+
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Members");
+  var values = sheet.getDataRange().getValues();
+  if (values.length < 2) return jsonResponse({status:"ERROR", message:"Member account not found."});
+  var headers = values[0];
+  var idIdx = findHeaderIndex(headers, ["memberid", "id", "memberno", "sno", "serial"], 0);
+  var pinIdx = findHeaderIndex(headers, ["passwordpin", "password", "pin"], 5);
+  for (var i = 1; i < values.length; i++) {
+    if (String(values[i][idIdx] || "").trim().toLowerCase() === memberId.toLowerCase()) {
+      if (String(values[i][pinIdx] || "").trim() !== currentPin) {
+        cache.put(key, String(attempts + 1), 900);
+        return jsonResponse({status:"ERROR", message:"Current PIN is incorrect."});
+      }
+      sheet.getRange(i + 1, pinIdx + 1).setValue(newPin);
+      cache.remove(key);
+      return jsonResponse({status:"SUCCESS", message:"Member PIN updated successfully."});
+    }
+  }
+  cache.put(key, String(attempts + 1), 900);
+  return jsonResponse({status:"ERROR", message:"Member account not found or current PIN is incorrect."});
 }
 
 function authenticateMember(request) {
