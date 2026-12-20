@@ -42,6 +42,8 @@ function doPost(e) {
     var request = JSON.parse(rawData);
     if (request.action === "AUTH_MEMBER") return authenticateMember(request);
     if (request.action === "CHANGE_MEMBER_PIN") return changeMemberPin(request);
+    if (request.action === "UPSERT_WINNER") return upsertWinnerRecord(request);
+    if (request.action === "UPSERT_SCHEME") return upsertSchemeRecord(request);
     if (request.action === "AUTH_ADMIN") return authenticateAdmin(request);
     if (!isValidAdminSession(request.sessionToken)) {
       return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
@@ -147,6 +149,9 @@ function deleteSheetRecord(request) {
   } else if (type === "WINNER") {
     sheetName = "Winners";
     column = 3;
+  } else if (type === "SCHEME") {
+    sheetName = "Schemes";
+    column = 1;
   } else if (type === "ANNOUNCEMENT") {
     sheetName = "Announcements";
   } else {
@@ -164,6 +169,58 @@ function deleteSheetRecord(request) {
   }
   if (deleted === 0) return jsonResponse({status:"ERROR", message:"Record was not found."});
   return jsonResponse({status:"SUCCESS", message:type + " record deleted from Google Sheet."});
+}
+
+function upsertWinnerRecord(request) {
+  var w = request.winner || {};
+  var memberId = String(w.memberId || "").trim();
+  var name = String(w.name || "").trim();
+  var monthName = String(w.monthName || "").trim();
+  var prizeAmount = String(w.prizeAmount || "").trim();
+  var dateAnnounced = String(w.dateAnnounced || "").trim();
+  var remarks = String(w.remarks || "").trim();
+  if (!memberId || !name || !monthName || !prizeAmount) {
+    return jsonResponse({status:"ERROR", message:"Member ID, winner name, draw/month and prize amount are required."});
+  }
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Winners");
+  if (!sheet) return jsonResponse({status:"ERROR", message:"Winners sheet is missing. Initialize sheets first."});
+  var rows = sheet.getDataRange().getValues();
+  var targetRow = -1;
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][2] || "").trim().toLowerCase() === monthName.toLowerCase()) targetRow = i + 1;
+    if (request.setActive === true) sheet.getRange(i + 1, 7).setValue(false);
+  }
+  var row = [memberId, name, monthName, prizeAmount, dateAnnounced || new Date().toLocaleDateString("en-GB"), remarks, request.setActive === false ? "FALSE" : "TRUE"];
+  if (targetRow > 0) sheet.getRange(targetRow, 1, 1, row.length).setValues([row]);
+  else sheet.appendRow(row);
+  return jsonResponse({status:"SUCCESS", message:"Winner saved to Google Sheet."});
+}
+
+function upsertSchemeRecord(request) {
+  var item = request.scheme || {};
+  var schemeId = String(item.schemeId || "").trim();
+  var name = String(item.name || "").trim();
+  var monthlyAmount = Number(item.monthlyAmount);
+  var durationMonths = Number(item.durationMonths);
+  var expectedReturn = Number(item.expectedReturn || 0);
+  var description = String(item.description || "").trim();
+  var status = String(item.status || "Active").trim();
+  if (!name || !isFinite(monthlyAmount) || monthlyAmount <= 0 || !isFinite(durationMonths) || durationMonths < 1 || durationMonths > 600 || !isFinite(expectedReturn) || expectedReturn < 0 || expectedReturn > 1000) {
+    return jsonResponse({status:"ERROR", message:"Enter a scheme name, valid monthly amount, duration (1-600 months) and expected return (0-1000%)."});
+  }
+  if (!schemeId) schemeId = "SCH_" + Utilities.getUuid();
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Schemes");
+  if (!sheet) return jsonResponse({status:"ERROR", message:"Schemes sheet is missing. Initialize sheets first."});
+  var rows = sheet.getDataRange().getValues();
+  var targetRow = -1;
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][0] || "").trim() === schemeId) { targetRow = i + 1; break; }
+  }
+  var created = targetRow > 0 ? (rows[targetRow - 1][7] || "") : new Date().toLocaleDateString("en-GB");
+  var values = [schemeId, name, monthlyAmount, durationMonths, expectedReturn, description, status, created];
+  if (targetRow > 0) sheet.getRange(targetRow, 1, 1, values.length).setValues([values]);
+  else sheet.appendRow(values);
+  return jsonResponse({status:"SUCCESS", message:"Scheme saved to Google Sheet.", schemeId:schemeId});
 }
 
 function deleteMemberFromSheets(request) {
@@ -381,7 +438,8 @@ function getAllDataForAdmin(ss) {
         winners: wList,
         announcements: aList,
         assets: astList,
-        sip_transactions: sipList
+        sip_transactions: sipList,
+        schemes: getSchemeList(ss)
       };
 }
 
@@ -538,6 +596,21 @@ function authenticateMember(request) {
     assets:sharedData.assets || [],
     sip_transactions:memberSipTransactions
   });
+}
+
+function getSchemeList(ss) {
+  var sheet = ss.getSheetByName("Schemes");
+  var values = sheet ? sheet.getDataRange().getValues() : [];
+  var list = [];
+  for (var i = 1; i < values.length; i++) {
+    var row = values[i];
+    if (row[0] && row[1]) list.push({
+      schemeId:String(row[0]), name:String(row[1]), monthlyAmount:Number(row[2] || 0),
+      durationMonths:Number(row[3] || 0), expectedReturn:Number(row[4] || 0),
+      description:String(row[5] || ""), status:String(row[6] || "Active")
+    });
+  }
+  return list;
 }
 
 function processSyncData(ss, rawData) {
@@ -843,6 +916,7 @@ function ensureAll7SheetsExist(ss) {
   getOrCreateSheet(ss, "Announcements", ["Announcement ID", "Title", "Message", "Date Posted", "Category", "Is Active", "Must Acknowledge", "Author"], "#EAD1DC");
   getOrCreateSheet(ss, "Assets", ["Asset ID", "Asset Name", "Category", "Live Price (₹)", "GOOGLEFINANCE Formula", "Ticker Symbol", "Last Updated"], "#D0E0E3");
   getOrCreateSheet(ss, "SIP_Transactions", ["Transaction ID", "Member ID", "Asset ID", "Type", "Amount (₹)", "Units", "Date", "Remarks"], "#E6B8AF");
+  getOrCreateSheet(ss, "Schemes", ["Scheme ID", "Scheme Name", "Monthly Amount", "Duration (Months)", "Expected Return (%)", "Description", "Status", "Created Date"], "#D9D2E9");
 }
 
 function getOrCreateSheet(ss, name, headers, tabColor) {
