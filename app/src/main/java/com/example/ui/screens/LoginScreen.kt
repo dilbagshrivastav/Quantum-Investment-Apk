@@ -32,7 +32,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 
 import android.content.Context
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.semantics
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -280,7 +279,7 @@ fun LoginScreen(
                         onValueChange = { adminUsernameInput = it; onClearError() },
                         label = { Text(if (isHindi) "एडमिन यूजरनेम *" else "Admin Username *") },
                         leadingIcon = { Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = NavyPrimary) },
-                        modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username }.testTag("admin_username_input"),
+                        modifier = Modifier.fillMaxWidth().testTag("admin_username_input"),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp)
                     )
@@ -302,7 +301,7 @@ fun LoginScreen(
                         },
                         visualTransformation = if (adminPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password }.testTag("admin_password_input"),
+                        modifier = Modifier.fillMaxWidth().testTag("admin_password_input"),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp)
                     )
