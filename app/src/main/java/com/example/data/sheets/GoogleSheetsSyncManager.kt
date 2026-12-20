@@ -745,6 +745,19 @@ class GoogleSheetsSyncManager {
                 .addToUi();
             }
             
+            function menuInitSheets() {
+              var ss = SpreadsheetApp.getActiveSpreadsheet();
+              ensureAll7SheetsExist(ss);
+              ss.toast("All Quantum Investment sheets are ready.", "Quantum Investment", 5);
+            }
+            
+            function onOpen() {
+              SpreadsheetApp.getUi().createMenu("Quantum Investment")
+                .addItem("Set / Change Admin Login", "setQuantumAdminCredentials")
+                .addItem("Create / Verify All 7 Tabs", "menuInitSheets")
+                .addToUi();
+            }
+            
             function doGet(e) {
               try {
                 var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -804,6 +817,7 @@ class GoogleSheetsSyncManager {
                   return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
                 }
                 if (request.action === "UPDATE_ADMIN_CREDENTIALS") return updateAdminCredentials(request);
+                if (request.action === "DELETE_MEMBER") return deleteMemberFromSheets(request);
                 delete request.sessionToken;
                 return processSyncData(SpreadsheetApp.getActiveSpreadsheet(), JSON.stringify(request));
               } catch (err) {
@@ -871,6 +885,42 @@ class GoogleSheetsSyncManager {
             function isValidAdminSession(token) {
               if (!token || String(token).length < 32) return false;
               return CacheService.getScriptCache().get("qi_admin_session_" + String(token)) === "ADMIN";
+            }
+            
+            function deleteMemberFromSheets(request) {
+              var memberId = String(request.memberId || "").trim();
+              if (!memberId || memberId.toUpperCase() === "ADMIN001") {
+                return jsonResponse({status:"ERROR", message:"A valid member ID is required."});
+              }
+              var ss = SpreadsheetApp.getActiveSpreadsheet();
+              ensureAll7SheetsExist(ss);
+              var memberSheet = ss.getSheetByName("Members");
+              var memberValues = memberSheet.getDataRange().getValues();
+              var idCol = findHeaderIndex(memberValues[0], ["memberid", "id", "memberno", "sno", "serial"], 0) + 1;
+              var memberRow = -1;
+              for (var i = 1; i < memberValues.length; i++) {
+                if (String(memberValues[i][idCol - 1] || "").trim().toLowerCase() === memberId.toLowerCase()) {
+                  memberRow = i + 1;
+                  break;
+                }
+              }
+              if (memberRow < 0) return jsonResponse({status:"ERROR", message:"Member was not found in Google Sheet."});
+            
+              deleteRowsMatchingValue(ss.getSheetByName("Payments"), 3, memberId);
+              deleteRowsMatchingValue(ss.getSheetByName("Plans"), 2, memberId);
+              deleteRowsMatchingValue(ss.getSheetByName("SIP_Transactions"), 2, memberId);
+              memberSheet.deleteRow(memberRow);
+              return jsonResponse({status:"SUCCESS", message:"Member and associated sheet records deleted."});
+            }
+            
+            function deleteRowsMatchingValue(sheet, columnNumber, targetValue) {
+              if (!sheet || sheet.getLastRow() < 2) return;
+              var values = sheet.getRange(2, columnNumber, sheet.getLastRow() - 1, 1).getValues();
+              for (var i = values.length - 1; i >= 0; i--) {
+                if (String(values[i][0] || "").trim().toLowerCase() === String(targetValue).trim().toLowerCase()) {
+                  sheet.deleteRow(i + 2);
+                }
+              }
             }
             
             function updateAdminCredentials(request) {
