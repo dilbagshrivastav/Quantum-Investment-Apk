@@ -680,10 +680,9 @@ class GoogleSheetsSyncManager {
             // ==========================================
 
             function onOpen() {
-              var ui = SpreadsheetApp.getUi();
-              ui.createMenu('🌟 Quantum Investment')
-                .addItem('🚀 Create / Verify All 7 Tabs Now', 'menuInitSheets')
-                .addItem('🔄 Refresh Asset Prices (GoogleFinance)', 'menuRefreshFormulas')
+              SpreadsheetApp.getUi().createMenu("Quantum Investment")
+                .addItem("Set / Change Admin Login", "setQuantumAdminCredentials")
+                .addItem("Create / Verify All 7 Tabs", "menuInitSheets")
                 .addToUi();
             }
 
@@ -697,13 +696,31 @@ class GoogleSheetsSyncManager {
               SpreadsheetApp.getActiveSpreadsheet().toast("एसेट्स के गूगल फाइनेंस फॉर्मूला अपडेट हो रहे हैं...", "Quantum Status", 3);
             }
 
+            function menuInitSheets() {
+              var ss = SpreadsheetApp.getActiveSpreadsheet();
+              ensureAll7SheetsExist(ss);
+              ss.toast("All Quantum Investment sheets are ready.", "Quantum Investment", 5);
+            }
+            
+            function onOpen() {
+              SpreadsheetApp.getUi().createMenu("Quantum Investment")
+                .addItem("Set / Change Admin Login", "setQuantumAdminCredentials")
+                .addItem("Create / Verify All 7 Tabs", "menuInitSheets")
+                .addToUi();
+            }
+            
             function doGet(e) {
               try {
                 var ss = SpreadsheetApp.getActiveSpreadsheet();
                 ensureAll7SheetsExist(ss);
             
                 if (e && e.parameter && e.parameter.data) {
-                  return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Authenticated administrator session required."});
+                  var writePayload = JSON.parse(e.parameter.data);
+                  if (!isValidAdminSession(writePayload.sessionToken)) {
+                    return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Authenticated administrator session required."});
+                  }
+                  delete writePayload.sessionToken;
+                  return processSyncData(ss, JSON.stringify(writePayload));
                 }
             
                 var action = e && e.parameter ? e.parameter.action : "";
@@ -717,11 +734,11 @@ class GoogleSheetsSyncManager {
                 }
             
                 if (action === "getAllData" || action === "getPayments" || action === "getData") {
-                  return jsonResponse({
-                    status: "ERROR",
-                    code: "AUTH_REQUIRED",
-                    message: "Please sign in to access member records."
-                  });
+                  var token = e && e.parameter ? String(e.parameter.token || "") : "";
+                  if (!isValidAdminSession(token)) {
+                    return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
+                  }
+                  return getAllDataForAdmin(ss);
                 }
             
                 return ContentService.createTextOutput(JSON.stringify({
@@ -744,17 +761,15 @@ class GoogleSheetsSyncManager {
                 if (!rawData) return jsonResponse({status:"ERROR", message:"No request payload provided."});
             
                 var request = JSON.parse(rawData);
-                if (request.action === "AUTH_MEMBER") {
-                  return authenticateMember(request);
+                if (request.action === "AUTH_MEMBER") return authenticateMember(request);
+                if (request.action === "CHANGE_MEMBER_PIN") return changeMemberPin(request);
+                if (request.action === "AUTH_ADMIN") return authenticateAdmin(request);
+                if (!isValidAdminSession(request.sessionToken)) {
+                  return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
                 }
-            
-                // No unauthenticated write route. Admin write access must be implemented
-                // with a server-verified admin session before enabling SYNC_ALL.
-                return jsonResponse({
-                  status:"ERROR",
-                  code:"AUTH_REQUIRED",
-                  message:"This operation requires an authenticated administrator."
-                });
+                if (request.action === "UPDATE_ADMIN_CREDENTIALS") return updateAdminCredentials(request);
+                delete request.sessionToken;
+                return processSyncData(SpreadsheetApp.getActiveSpreadsheet(), JSON.stringify(request));
               } catch (err) {
                 return jsonResponse({status:"ERROR", message:String(err)});
               }
@@ -763,6 +778,281 @@ class GoogleSheetsSyncManager {
             function jsonResponse(value) {
               return ContentService.createTextOutput(JSON.stringify(value))
                 .setMimeType(ContentService.MimeType.JSON);
+            }
+            
+            function setQuantumAdminCredentials() {
+              var ui = SpreadsheetApp.getUi();
+              var userPrompt = ui.prompt("Quantum Investment Admin", "Enter a new admin username:", ui.ButtonSet.OK_CANCEL);
+              if (userPrompt.getSelectedButton() !== ui.Button.OK) return;
+              var username = String(userPrompt.getResponseText() || "").trim();
+              if (username.length < 3) {
+                ui.alert("Username must contain at least 3 characters.");
+                return;
+              }
+              var passPrompt = ui.prompt("Quantum Investment Admin", "Enter a strong admin password (at least 10 characters):", ui.ButtonSet.OK_CANCEL);
+              if (passPrompt.getSelectedButton() !== ui.Button.OK) return;
+              var password = String(passPrompt.getResponseText() || "");
+              if (password.length < 10) {
+                ui.alert("Password must contain at least 10 characters.");
+                return;
+              }
+              var salt = Utilities.getUuid();
+              var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + ":" + password, Utilities.Charset.UTF_8);
+              PropertiesService.getScriptProperties().setProperties({
+                QI_ADMIN_USERNAME: username,
+                QI_ADMIN_SALT: salt,
+                QI_ADMIN_HASH: Utilities.base64Encode(digest)
+              }, true);
+              ui.alert("Admin login saved securely in Apps Script properties. The password is not stored in plain text.");
+            }
+            
+            function authenticateAdmin(request) {
+              var username = String(request.username || "").trim();
+              var password = String(request.password || "");
+              var props = PropertiesService.getScriptProperties();
+              var savedUser = props.getProperty("QI_ADMIN_USERNAME") || "";
+              var salt = props.getProperty("QI_ADMIN_SALT") || "";
+              var savedHash = props.getProperty("QI_ADMIN_HASH") || "";
+              if (!savedUser || !salt || !savedHash) {
+                return jsonResponse({status:"ERROR", message:"Admin login is not configured. Run 'Set Admin Login' from the Quantum Investment menu in Apps Script."});
+              }
+              var cache = CacheService.getScriptCache();
+              var key = "admin_login_" + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, username.toLowerCase())).substring(0, 40);
+              var attempts = Number(cache.get(key) || "0");
+              if (attempts >= 5) return jsonResponse({status:"ERROR", message:"Too many admin login attempts. Try again in 15 minutes."});
+              var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + ":" + password, Utilities.Charset.UTF_8);
+              var suppliedHash = Utilities.base64Encode(digest);
+              if (username.toLowerCase() !== savedUser.toLowerCase() || suppliedHash !== savedHash) {
+                cache.put(key, String(attempts + 1), 900);
+                return jsonResponse({status:"ERROR", message:"Invalid administrator username or password."});
+              }
+              cache.remove(key);
+              var token = Utilities.getUuid() + Utilities.getUuid();
+              cache.put("qi_admin_session_" + token, "ADMIN", 21600);
+              return jsonResponse({status:"SUCCESS", authenticated:true, sessionToken:token, username:savedUser});
+            }
+            
+            function isValidAdminSession(token) {
+              if (!token || String(token).length < 32) return false;
+              return CacheService.getScriptCache().get("qi_admin_session_" + String(token)) === "ADMIN";
+            }
+            
+            function updateAdminCredentials(request) {
+              var username = String(request.username || "").trim();
+              var password = String(request.password || "");
+              if (username.length < 3 || password.length < 10) {
+                return jsonResponse({status:"ERROR", message:"Admin username must be 3+ characters and password must be 10+ characters."});
+              }
+              var salt = Utilities.getUuid();
+              var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + ":" + password, Utilities.Charset.UTF_8);
+              PropertiesService.getScriptProperties().setProperties({
+                QI_ADMIN_USERNAME: username,
+                QI_ADMIN_SALT: salt,
+                QI_ADMIN_HASH: Utilities.base64Encode(digest)
+              }, true);
+              CacheService.getScriptCache().remove("qi_admin_session_" + String(request.sessionToken || ""));
+              return jsonResponse({status:"SUCCESS", message:"Admin credentials updated."});
+            }
+            
+            function getAllDataForAdmin(ss) {
+              ensureAll7SheetsExist(ss);
+            
+                  var mSheet = ss.getSheetByName("Members");
+                  var mData = mSheet ? mSheet.getDataRange().getValues() : [];
+                  var mList = [];
+                  if (mData.length > 1) {
+                    var mHeaders = mData[0];
+                    var idIdx = findHeaderIndex(mHeaders, ["memberid", "id", "memberno", "sno", "serial", "सदस्यid", "सदस्यकोड", "क्र"], 0);
+                    var nameIdx = findHeaderIndex(mHeaders, ["name", "membername", "customername", "नाम", "सदस्यनाम"], 1);
+                    var mobIdx = findHeaderIndex(mHeaders, ["mobile", "phone", "contact", "mobileno", "फोन", "मोबाइल"], 2);
+                    var spIdx = findHeaderIndex(mHeaders, ["sponsorid", "referralid", "sponsor", "referral", "refral", "स्पॉन्सर", "रेफरल"], 3);
+                    var dateIdx = findHeaderIndex(mHeaders, ["joiningdate", "date", "दिनांक", "तारीख"], 4);
+                    var pinIdx = findHeaderIndex(mHeaders, ["passwordpin", "password", "pin", "पासवर्ड", "पिन"], 5);
+                    var statIdx = findHeaderIndex(mHeaders, ["status", "स्थिति"], 6);
+                    var photoIdx = findHeaderIndex(mHeaders, ["photo", "photouri", "profilepic", "image", "avatar", "फोटो", "पिक"], 7);
+            
+                    for (var i = 1; i < mData.length; i++) {
+                      var row = mData[i];
+                      var mId = String(row[idIdx] !== undefined ? row[idIdx] : "").trim();
+                      if (mId) {
+                        mList.push({
+                          memberId: mId,
+                          name: String(row[nameIdx] !== undefined ? row[nameIdx] : "").trim(),
+                          mobile: String(row[mobIdx] !== undefined ? row[mobIdx] : "").trim(),
+                          sponsorId: String(row[spIdx] !== undefined ? row[spIdx] : "").trim(),
+                          joiningDate: String(row[dateIdx] !== undefined ? row[dateIdx] : "").trim(),
+                          status: String(row[statIdx] !== undefined ? row[statIdx] : "Active").trim(),
+                          photoUri: String(row[photoIdx] !== undefined ? row[photoIdx] : "").trim()
+                        });
+                      }
+                    }
+                  }
+            
+                  var pSheet = ss.getSheetByName("Plans");
+                  var pData = pSheet ? pSheet.getDataRange().getValues() : [];
+                  var pList = [];
+                  if (pData.length > 1) {
+                    for (var j = 1; j < pData.length; j++) {
+                      if (pData[j][0] || pData[j][1]) {
+                        pList.push({
+                          planId: pData[j][0] || ("PLAN_" + j),
+                          memberId: pData[j][1] || "",
+                          planNumber: pData[j][2] || 1,
+                          monthlyAmount: pData[j][3] || 500,
+                          durationMonths: pData[j][4] || 24,
+                          startDate: pData[j][5] || "",
+                          expectedCompletionDate: pData[j][6] || "",
+                          status: pData[j][7] || "Active"
+                        });
+                      }
+                    }
+                  }
+            
+                  var paySheet = ss.getSheetByName("Payments");
+                  var payData = paySheet ? paySheet.getDataRange().getValues() : [];
+                  var payList = [];
+                  if (payData.length > 1) {
+                    for (var k = 1; k < payData.length; k++) {
+                      if (payData[k][0] || payData[k][2]) {
+                        payList.push({
+                          installmentId: payData[k][0] || ("INST_" + k),
+                          planId: payData[k][1] || "",
+                          memberId: payData[k][2] || "",
+                          monthNumber: payData[k][3] || 1,
+                          dueDate: payData[k][4] || "",
+                          amount: payData[k][5] || 500,
+                          status: payData[k][6] || "Pending",
+                          paymentDate: payData[k][7] || "",
+                          transactionNumber: payData[k][8] || "",
+                          remarks: payData[k][9] || ""
+                        });
+                      }
+                    }
+                  }
+            
+                  var wSheet = ss.getSheetByName("Winners");
+                  var wData = wSheet ? wSheet.getDataRange().getValues() : [];
+                  var wList = [];
+                  if (wData.length > 1) {
+                    for (var l = 1; l < wData.length; l++) {
+                      if (wData[l][0] || wData[l][1]) {
+                        wList.push({
+                          memberId: wData[l][0] || "",
+                          name: wData[l][1] || "",
+                          monthName: wData[l][2] || "",
+                          prizeAmount: wData[l][3] || "₹12,000",
+                          dateAnnounced: wData[l][4] || "",
+                          remarks: wData[l][5] || "",
+                          isActive: String(wData[l][6]).toLowerCase() === "true"
+                        });
+                      }
+                    }
+                  }
+            
+                  var aSheet = ss.getSheetByName("Announcements");
+                  var aData = aSheet ? aSheet.getDataRange().getValues() : [];
+                  var aList = [];
+                  if (aData.length > 1) {
+                    for (var m = 1; m < aData.length; m++) {
+                      if (aData[m][0] || aData[m][1]) {
+                        aList.push({
+                          id: aData[m][0] || ("ANN_" + m),
+                          title: aData[m][1] || "",
+                          message: aData[m][2] || "",
+                          datePosted: aData[m][3] || "",
+                          category: aData[m][4] || "Notice",
+                          isActive: String(aData[m][5]).toLowerCase() !== "false",
+                          mustAcknowledgeOnLogin: String(aData[m][6]).toLowerCase() === "true",
+                          author: aData[m][7] || "Admin"
+                        });
+                      }
+                    }
+                  }
+            
+                  var astSheet = ss.getSheetByName("Assets");
+                  var astData = astSheet ? astSheet.getDataRange().getValues() : [];
+                  var astList = [];
+                  if (astData.length > 1) {
+                    for (var n = 1; n < astData.length; n++) {
+                      if (astData[n][0] || astData[n][1]) {
+                        astList.push({
+                          assetId: astData[n][0] || "",
+                          assetName: astData[n][1] || "",
+                          category: astData[n][2] || "",
+                          livePrice: astData[n][3] || 0.0,
+                          googleFinanceFormula: astData[n][4] || "",
+                          tickerSymbol: astData[n][5] || "",
+                          lastUpdated: astData[n][6] || ""
+                        });
+                      }
+                    }
+                  }
+            
+                  var sipSheet = ss.getSheetByName("SIP_Transactions");
+                  var sipData = sipSheet ? sipSheet.getDataRange().getValues() : [];
+                  var sipList = [];
+                  if (sipData.length > 1) {
+                    for (var s = 1; s < sipData.length; s++) {
+                      if (sipData[s][0] || sipData[s][1]) {
+                        sipList.push({
+                          transactionId: sipData[s][0] || ("SIP_" + s),
+                          memberId: sipData[s][1] || "",
+                          assetId: sipData[s][2] || "",
+                          type: sipData[s][3] || "BUY",
+                          amount: sipData[s][4] || 0.0,
+                          units: sipData[s][5] || 0.0,
+                          date: sipData[s][6] || "",
+                          remarks: sipData[s][7] || ""
+                        });
+                      }
+                    }
+                  }
+                  return {
+                    status: "SUCCESS",
+                    members: mList,
+                    plans: pList,
+                    payments: payList,
+                    installments: payList,
+                    winners: wList,
+                    announcements: aList,
+                    assets: astList,
+                    sip_transactions: sipList
+                  };
+            }
+            
+            function changeMemberPin(request) {
+              var memberId = String(request.memberId || "").trim();
+              var currentPin = String(request.currentPin || "").trim();
+              var newPin = String(request.newPin || "").trim();
+              if (!memberId || !currentPin || newPin.length < 4) {
+                return jsonResponse({status:"ERROR", message:"Member ID, current PIN and a new PIN of at least 4 characters are required."});
+              }
+              var cache = CacheService.getScriptCache();
+              var key = "member_pin_change_" + Utilities.base64EncodeWebSafe(
+                Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, memberId.toLowerCase())
+              ).substring(0, 40);
+              var attempts = Number(cache.get(key) || "0");
+              if (attempts >= 5) return jsonResponse({status:"ERROR", message:"Too many PIN change attempts. Try again in 15 minutes."});
+            
+              var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Members");
+              var values = sheet.getDataRange().getValues();
+              if (values.length < 2) return jsonResponse({status:"ERROR", message:"Member account not found."});
+              var headers = values[0];
+              var idIdx = findHeaderIndex(headers, ["memberid", "id", "memberno", "sno", "serial"], 0);
+              var pinIdx = findHeaderIndex(headers, ["passwordpin", "password", "pin"], 5);
+              for (var i = 1; i < values.length; i++) {
+                if (String(values[i][idIdx] || "").trim().toLowerCase() === memberId.toLowerCase()) {
+                  if (String(values[i][pinIdx] || "").trim() !== currentPin) {
+                    cache.put(key, String(attempts + 1), 900);
+                    return jsonResponse({status:"ERROR", message:"Current PIN is incorrect."});
+                  }
+                  sheet.getRange(i + 1, pinIdx + 1).setValue(newPin);
+                  cache.remove(key);
+                  return jsonResponse({status:"SUCCESS", message:"Member PIN updated successfully."});
+                }
+              }
+              cache.put(key, String(attempts + 1), 900);
+              return jsonResponse({status:"ERROR", message:"Member account not found or current PIN is incorrect."});
             }
             
             function authenticateMember(request) {
@@ -874,33 +1164,6 @@ class GoogleSheetsSyncManager {
                 assets:[],
                 sip_transactions:[]
               });
-            }
-
-            function ensureAll7SheetsExist(ss) {
-              getOrCreateSheet(ss, "Members", ["Member ID", "Name", "Mobile", "Sponsor ID", "Joining Date", "Password / PIN", "Status", "Profile Pic"], "#D9EAD3");
-              getOrCreateSheet(ss, "Plans", ["Plan ID", "Member ID", "Plan #", "Monthly Amount", "Duration (Months)", "Start Date", "Expected Completion", "Status"], "#CFE2F3");
-              getOrCreateSheet(ss, "Payments", ["Installment ID", "Plan ID", "Member ID", "Month #", "Due Date", "Amount Paid", "Status", "Payment Date", "Txn Number", "Remarks"], "#FFF2CC");
-              getOrCreateSheet(ss, "Winners", ["Member ID", "Winner Name", "Month / Draw", "Prize Amount", "Date Announced", "Remarks", "Is Active"], "#F4CCCC");
-              getOrCreateSheet(ss, "Announcements", ["Announcement ID", "Title", "Message", "Date Posted", "Category", "Is Active", "Popup On Login", "Author"], "#EAD1DC");
-
-              var astSheet = getOrCreateSheet(ss, "Assets", ["Asset ID", "Asset Name", "Category", "Live NAV (₹)", "GoogleFinance Formula", "Ticker Symbol", "Last Updated"], "#D0E0E3");
-              if (astSheet.getLastRow() <= 1) {
-                var defaultAssets = [
-                  ["AST_GOLD", "Digital Gold 24K", "Gold", 7250.0, '=GOOGLEFINANCE("NSE:GOLDBEES")', "NSE:GOLDBEES", "23-08-2026"],
-                  ["AST_SILVER", "Digital Silver 999", "Silver", 88.5, '=GOOGLEFINANCE("NSE:SILVERBEES")', "NSE:SILVERBEES", "23-08-2026"],
-                  ["AST_NIFTY50", "Nifty 50 Index Fund", "Index Fund", 248.0, '=GOOGLEFINANCE("INDEXNSE:NIFTY_50")', "INDEXNSE:NIFTY_50", "23-08-2026"],
-                  ["AST_SMALLCAP", "Quantum Emerging Equity Fund", "Mutual Fund", 142.5, '=GOOGLEFINANCE("NSE:NIFTYBEES")', "NSE:NIFTYBEES", "23-08-2026"]
-                ];
-                defaultAssets.forEach(function(row) {
-                  astSheet.appendRow(row);
-                  var r = astSheet.getLastRow();
-                  if (row[4] && row[4].indexOf("=") === 0) {
-                    astSheet.getRange(r, 5).setFormula(row[4]);
-                  }
-                });
-              }
-
-              getOrCreateSheet(ss, "SIP_Transactions", ["Transaction ID", "Member ID", "Asset ID", "Type", "Amount (₹)", "Units", "Date", "Remarks"], "#FCE5CD");
             }
 
             function processSyncData(ss, rawContent) {
