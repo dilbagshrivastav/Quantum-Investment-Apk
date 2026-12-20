@@ -118,13 +118,6 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 Log.e("QuantumViewModel", "Sheet configuration error", e)
             }
         }
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                repository.clearAllCachedMemberPins()
-            } catch (e: Exception) {
-                Log.e("QuantumViewModel", "Unable to clear cached local member PINs", e)
-            }
-        }
     }
 
     private fun loadSavedAdminCredentials() {
@@ -541,6 +534,8 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
             }
 
             _loginError.value = null
+            // Remove legacy PIN copies from Room before any authenticated record is cached.
+            repository.clearAllCachedMemberPins()
             val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
             if (url.isBlank()) {
                 _loginError.value = if (_language.value == "hi") "Google Sheet लॉगिन सेवा कॉन्फ़िगर नहीं है।" else "Google Sheets login service is not configured."
