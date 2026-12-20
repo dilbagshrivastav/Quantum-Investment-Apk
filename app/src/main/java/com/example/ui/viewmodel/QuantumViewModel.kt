@@ -1476,8 +1476,9 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
             }
         }
 
-        if (winners != null && winners.length() > 0) {
+        if (winners != null) {
             val winnerList = mutableListOf<WinnerModel>()
+            var activeSheetWinner: WinnerModel? = null
             for (i in 0 until winners.length()) {
                 val w = winners.getJSONObject(i)
                 val mId = extractString(w, "memberId", "member_id", "id")
@@ -1487,21 +1488,23 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 val date = extractString(w, "dateAnnounced", "date", "date_announced")
                 val remarks = extractString(w, "remarks", "note")
                 if (mId.isNotBlank() && name.isNotBlank() && month.isNotBlank()) {
-                    winnerList.add(
-                        WinnerModel(
-                            memberId = mId,
-                            name = name,
-                            monthName = month,
-                            prizeAmount = prize,
-                            dateAnnounced = date,
-                            remarks = remarks
-                        )
+                    val parsedWinner = WinnerModel(
+                        memberId = mId,
+                        name = name,
+                        monthName = month,
+                        prizeAmount = prize,
+                        dateAnnounced = date,
+                        remarks = remarks
                     )
+                    winnerList.add(parsedWinner)
+                    if (w.optBoolean("isActive", false)) activeSheetWinner = parsedWinner
                     winnerCount++
                 }
             }
             if (winnerList.isNotEmpty()) {
-                persistWinners(winnerList, winnerList.firstOrNull())
+                persistWinners(winnerList, activeSheetWinner ?: winnerList.firstOrNull())
+            } else {
+                persistWinners(emptyList(), null)
             }
         }
 
