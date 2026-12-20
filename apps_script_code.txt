@@ -71,6 +71,7 @@ function doPost(e) {
     }
     if (request.action === "UPDATE_ADMIN_CREDENTIALS") return updateAdminCredentials(request);
     if (request.action === "DELETE_MEMBER") return deleteMemberFromSheets(request);
+    if (request.action === "DELETE_RECORD") return deleteSheetRecord(request);
     delete request.sessionToken;
     return processSyncData(SpreadsheetApp.getActiveSpreadsheet(), JSON.stringify(request));
   } catch (err) {
@@ -138,6 +139,45 @@ function authenticateAdmin(request) {
 function isValidAdminSession(token) {
   if (!token || String(token).length < 32) return false;
   return CacheService.getScriptCache().get("qi_admin_session_" + String(token)) === "ADMIN";
+}
+
+function deleteSheetRecord(request) {
+  var type = String(request.recordType || "").trim().toUpperCase();
+  var recordId = String(request.recordId || "").trim();
+  if (!type || !recordId) return jsonResponse({status:"ERROR", message:"Record type and ID are required."});
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  ensureAll7SheetsExist(ss);
+  var sheetName = "";
+  var column = 1;
+  if (type === "PLAN") {
+    deleteRowsMatchingValue(ss.getSheetByName("Payments"), 2, recordId);
+    sheetName = "Plans";
+  } else if (type === "PAYMENT") {
+    sheetName = "Payments";
+  } else if (type === "ASSET") {
+    sheetName = "Assets";
+  } else if (type === "SIP") {
+    sheetName = "SIP_Transactions";
+  } else if (type === "WINNER") {
+    sheetName = "Winners";
+    column = 3;
+  } else if (type === "ANNOUNCEMENT") {
+    sheetName = "Announcements";
+  } else {
+    return jsonResponse({status:"ERROR", message:"Unsupported record type."});
+  }
+  var sheet = ss.getSheetByName(sheetName);
+  if (!sheet || sheet.getLastRow() < 2) return jsonResponse({status:"ERROR", message:"Record was not found."});
+  var values = sheet.getRange(2, column, sheet.getLastRow() - 1, 1).getValues();
+  var deleted = 0;
+  for (var i = values.length - 1; i >= 0; i--) {
+    if (String(values[i][0] || "").trim().toLowerCase() === recordId.toLowerCase()) {
+      sheet.deleteRow(i + 2);
+      deleted++;
+    }
+  }
+  if (deleted === 0) return jsonResponse({status:"ERROR", message:"Record was not found."});
+  return jsonResponse({status:"SUCCESS", message:type + " record deleted from Google Sheet."});
 }
 
 function deleteMemberFromSheets(request) {
