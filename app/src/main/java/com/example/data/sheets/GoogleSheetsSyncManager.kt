@@ -222,6 +222,9 @@ class GoogleSheetsSyncManager {
         return null
     }
 
+    suspend fun logoutAdmin(webAppUrl: String, adminSessionToken: String): Result<String> =
+        postAdminAction(webAppUrl, adminSessionToken, "LOGOUT_ADMIN", JSONObject())
+
     suspend fun deleteSheetRecord(
         webAppUrl: String,
         adminSessionToken: String,
