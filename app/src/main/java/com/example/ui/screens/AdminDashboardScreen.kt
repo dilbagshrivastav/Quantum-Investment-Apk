@@ -557,7 +557,7 @@ fun AdminDashboardScreen(
                         value = "$totalMembers",
                         icon = Icons.Default.Groups,
                         color = NavyPrimary,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
                         onClick = { selectedStatDetail = "members_all" }
                     )
                     StatCard(
@@ -565,7 +565,7 @@ fun AdminDashboardScreen(
                         value = "$activeMembers",
                         icon = Icons.Default.CheckCircle,
                         color = EmeraldPaid,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
                         onClick = { selectedStatDetail = "members_active" }
                     )
                 }
@@ -578,7 +578,7 @@ fun AdminDashboardScreen(
                         value = "$inactiveMembers",
                         icon = Icons.Default.Block,
                         color = Color.Gray,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
                         onClick = { selectedStatDetail = "members_inactive" }
                     )
                     StatCard(
@@ -586,7 +586,7 @@ fun AdminDashboardScreen(
                         value = "$newMembersCount",
                         icon = Icons.Default.PersonAdd,
                         color = NavyLight,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
                         onClick = { selectedStatDetail = "members_new" }
                     )
                 }
@@ -601,7 +601,7 @@ fun AdminDashboardScreen(
                         value = "$runningPlans",
                         icon = Icons.Default.TrendingUp,
                         color = GoldAccent,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
                         onClick = { selectedStatDetail = "plans_running" }
                     )
                     StatCard(
@@ -609,7 +609,7 @@ fun AdminDashboardScreen(
                         value = "$completedPlans",
                         icon = Icons.Default.Verified,
                         color = EmeraldPaid,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
                         onClick = { selectedStatDetail = "plans_completed" }
                     )
                 }
@@ -624,7 +624,7 @@ fun AdminDashboardScreen(
                         value = "₹$totalPaymentCollected",
                         icon = Icons.Default.AccountBalanceWallet,
                         color = EmeraldPaid,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
                         onClick = { selectedStatDetail = "payments_paid" }
                     )
                     StatCard(
@@ -632,7 +632,7 @@ fun AdminDashboardScreen(
                         value = "₹$totalRepaymentDone",
                         icon = Icons.Default.MonetizationOn,
                         color = NavyPrimary,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
                         onClick = { selectedStatDetail = "repayments_done" }
                     )
                 }
@@ -647,7 +647,7 @@ fun AdminDashboardScreen(
                         value = "₹$totalRepaymentPending",
                         icon = Icons.Default.HourglassTop,
                         color = AmberPending,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
                         onClick = { selectedStatDetail = "repayments_pending" }
                     )
                     StatCard(
@@ -655,7 +655,7 @@ fun AdminDashboardScreen(
                         value = "₹$currentAvailableBalance",
                         icon = Icons.Default.AccountBalance,
                         color = GoldAccent,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
                         onClick = { selectedStatDetail = "balance" }
                     )
                 }
@@ -665,7 +665,8 @@ fun AdminDashboardScreen(
                     value = "₹$totalOutstandingLiability",
                     icon = Icons.Default.AssuredWorkload,
                     color = Color.Red,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { selectedStatDetail = "liability" }
                 )
             }
         }
@@ -682,7 +683,6 @@ fun AdminDashboardScreen(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        onClick = { selectedStatDetail = "liability" }
                     ) {
                         OutlinedButton(
                             onClick = onNavigateToAssets,
