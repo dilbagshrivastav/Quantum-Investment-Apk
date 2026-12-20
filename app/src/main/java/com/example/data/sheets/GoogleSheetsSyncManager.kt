@@ -471,10 +471,22 @@ class GoogleSheetsSyncManager {
                 .addToUi();
             }
             
+            function menuInitSheets() {
+              var ss = SpreadsheetApp.getActiveSpreadsheet();
+              ensureAll7SheetsExist(ss);
+              ss.toast("All Quantum Investment sheets are ready.", "Quantum Investment", 5);
+            }
+            
+            function onOpen() {
+              SpreadsheetApp.getUi().createMenu("Quantum Investment")
+                .addItem("Set / Change Admin Login", "setQuantumAdminCredentials")
+                .addItem("Create / Verify All 7 Tabs", "menuInitSheets")
+                .addToUi();
+            }
+            
             function doGet(e) {
               try {
                 var ss = SpreadsheetApp.getActiveSpreadsheet();
-                ensureAll7SheetsExist(ss);
             
                 // All privileged reads and writes must use POST with a server-issued admin session.
                 if (e && e.parameter && (e.parameter.data || e.parameter.action)) {
@@ -894,7 +906,6 @@ class GoogleSheetsSyncManager {
               }
             
               var ss = SpreadsheetApp.getActiveSpreadsheet();
-              ensureAll7SheetsExist(ss);
               var sheet = ss.getSheetByName("Members");
               var values = sheet.getDataRange().getValues();
               if (values.length < 2) {
