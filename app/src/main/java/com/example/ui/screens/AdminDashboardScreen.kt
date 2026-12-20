@@ -505,38 +505,6 @@ fun AdminDashboardScreen(
             }
         }
 
-        // Large colourful admin action tiles
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = if (isHindi) "क्विक मैनेजमेंट" else "QUICK MANAGEMENT",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AdminActionTile(if (isHindi) "सदस्य" else "Members", Icons.Default.Groups, Color(0xFFEAF1FF), Color(0xFF2457C5), onNavigateToMembers, Modifier.weight(1f))
-                    AdminActionTile(if (isHindi) "नया सदस्य" else "Add Member", Icons.Default.PersonAdd, Color(0xFFE9F8EF), Color(0xFF16834A), onAddMemberClick, Modifier.weight(1f))
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AdminActionTile(if (isHindi) "पेमेंट एंट्री" else "Payments", Icons.Default.Payments, Color(0xFFFFF2E5), Color(0xFFCB6A13), onRecordPaymentClick, Modifier.weight(1f))
-                    AdminActionTile(if (isHindi) "एसेट्स" else "Assets", Icons.Default.AccountBalance, Color(0xFFEDEBFF), Color(0xFF6550B8), onNavigateToAssets, Modifier.weight(1f))
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AdminActionTile(if (isHindi) "SIP / डिविडेंड" else "SIP & Dividend", Icons.Default.TrendingUp, Color(0xFFE6F8F5), Color(0xFF087E72), onNavigateToBulkSip, Modifier.weight(1f))
-                    AdminActionTile(if (isHindi) "पेआउट्स" else "Repayments", Icons.Default.PriceCheck, Color(0xFFFFEAF0), Color(0xFFB83259), onNavigateToRepayments, Modifier.weight(1f))
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AdminActionTile(if (isHindi) "रिपोर्ट्स" else "Reports", Icons.Default.Summarize, Color(0xFFEAF5FF), Color(0xFF1676AE), onNavigateToReports, Modifier.weight(1f))
-                    AdminActionTile(if (isHindi) "ऑडिट लॉग" else "Audit Logs", Icons.Default.AdminPanelSettings, Color(0xFFF0EDF5), Color(0xFF69577D), onNavigateToAuditLogs, Modifier.weight(1f))
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AdminActionTile(if (isHindi) "विजेता रिकॉर्ड" else "Winners", Icons.Default.EmojiEvents, Color(0xFFFFF6D9), Color(0xFFB77A00), { showManageWinnersDialog = true }, Modifier.weight(1f))
-                    AdminActionTile(if (isHindi) "घोषणाएँ" else "Announcements", Icons.Default.Campaign, Color(0xFFE6F7FF), Color(0xFF087BA5), { showManageAnnouncementsDialog = true }, Modifier.weight(1f))
-                }
-            }
-        }
-
         // Section 1: 11 Real-Time Statistics Cards Grid
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
