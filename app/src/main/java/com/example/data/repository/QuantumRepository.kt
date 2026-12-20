@@ -122,7 +122,10 @@ class QuantumRepository(
 
     suspend fun retainOnlyMemberData(memberId: String) {
         memberDao.deleteAllMembersExcept(memberId)
+        planDao.deletePlansExceptMember(memberId)
+        installmentDao.deleteInstallmentsExceptMember(memberId)
         repaymentDao.deleteRepaymentsExceptMember(memberId)
+        assetDao.deleteAllAssets()
         sipTransactionDao.deleteTransactionsExceptMember(memberId)
     }
 
