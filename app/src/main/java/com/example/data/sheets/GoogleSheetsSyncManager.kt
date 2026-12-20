@@ -336,9 +336,11 @@ class GoogleSheetsSyncManager {
         webAppUrl: String,
         adminSessionToken: String,
         winner: com.example.ui.viewmodel.WinnerModel,
-        setActive: Boolean = true
+        setActive: Boolean = true,
+        originalMonthName: String = ""
     ): Result<String> {
         val fields = JSONObject().apply {
+            put("originalMonthName", originalMonthName)
             put("winner", JSONObject().apply {
                 put("memberId", winner.memberId)
                 put("name", winner.name)
