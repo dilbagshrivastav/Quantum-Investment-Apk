@@ -9,12 +9,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ui.viewmodel.TradingTradeModel
+import com.example.ui.viewmodel.TradingCommissionModel
 import java.text.NumberFormat
 import java.util.Locale
 
 @Composable
 fun AdminTradingScreen(
     trades: List<TradingTradeModel>,
+    commissions: List<TradingCommissionModel>,
     language: String,
     onSaveTrade: (String, String, String, String, Double, Double, String, String, (Boolean, String) -> Unit) -> Unit
 ) {
@@ -95,6 +97,12 @@ fun AdminTradingScreen(
                     SplitRow(if (hi) "क्लाइंट हिस्सा" else "Client share", fmt.format(trade.clientShare))
                     SplitRow(if (hi) "मैनेजमेंट फीस" else "Management fee", fmt.format(trade.managementFee))
                     SplitRow(if (hi) "रेफरल पूल" else "Referral pool", fmt.format(trade.referralPool))
+                    commissions.filter { it.tradeId == trade.tradeId }.forEach { commission ->
+                        SplitRow(
+                            (if (hi) "लेवल " else "Level ") + commission.level + " · " + commission.referrerMemberId,
+                            fmt.format(commission.commissionAmount)
+                        )
+                    }
                     SplitRow(if (hi) "Quantum के पास" else "Retained by Quantum", fmt.format(trade.quantumRetainedFee))
                 }
             }
