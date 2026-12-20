@@ -1,10 +1,22 @@
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu("Quantum Investment")
+    .addItem("Set / Change Admin Login", "setQuantumAdminCredentials")
+    .addItem("Create / Verify All 7 Tabs", "menuInitSheets")
+    .addToUi();
+}
+
 function doGet(e) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     ensureAll7SheetsExist(ss);
 
     if (e && e.parameter && e.parameter.data) {
-      return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Authenticated administrator session required."});
+      var writePayload = JSON.parse(e.parameter.data);
+      if (!isValidAdminSession(writePayload.sessionToken)) {
+        return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Authenticated administrator session required."});
+      }
+      delete writePayload.sessionToken;
+      return processSyncData(ss, JSON.stringify(writePayload));
     }
 
     var action = e && e.parameter ? e.parameter.action : "";
@@ -18,11 +30,11 @@ function doGet(e) {
     }
 
     if (action === "getAllData" || action === "getPayments" || action === "getData") {
-      return jsonResponse({
-        status: "ERROR",
-        code: "AUTH_REQUIRED",
-        message: "Please sign in to access member records."
-      });
+      var token = e && e.parameter ? String(e.parameter.token || "") : "";
+      if (!isValidAdminSession(token)) {
+        return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
+      }
+      return getAllDataForAdmin(ss);
     }
 
     return ContentService.createTextOutput(JSON.stringify({
@@ -45,17 +57,13 @@ function doPost(e) {
     if (!rawData) return jsonResponse({status:"ERROR", message:"No request payload provided."});
 
     var request = JSON.parse(rawData);
-    if (request.action === "AUTH_MEMBER") {
-      return authenticateMember(request);
+    if (request.action === "AUTH_MEMBER") return authenticateMember(request);
+    if (request.action === "AUTH_ADMIN") return authenticateAdmin(request);
+    if (!isValidAdminSession(request.sessionToken)) {
+      return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
     }
-
-    // No unauthenticated write route. Admin write access must be implemented
-    // with a server-verified admin session before enabling SYNC_ALL.
-    return jsonResponse({
-      status:"ERROR",
-      code:"AUTH_REQUIRED",
-      message:"This operation requires an authenticated administrator."
-    });
+    delete request.sessionToken;
+    return processSyncData(SpreadsheetApp.getActiveSpreadsheet(), JSON.stringify(request));
   } catch (err) {
     return jsonResponse({status:"ERROR", message:String(err)});
   }
@@ -64,6 +72,72 @@ function doPost(e) {
 function jsonResponse(value) {
   return ContentService.createTextOutput(JSON.stringify(value))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+function setQuantumAdminCredentials() {
+  var ui = SpreadsheetApp.getUi();
+  var userPrompt = ui.prompt("Quantum Investment Admin", "Enter a new admin username:", ui.ButtonSet.OK_CANCEL);
+  if (userPrompt.getSelectedButton() !== ui.Button.OK) return;
+  var username = String(userPrompt.getResponseText() || "").trim();
+  if (username.length < 3) {
+    ui.alert("Username must contain at least 3 characters.");
+    return;
+  }
+  var passPrompt = ui.prompt("Quantum Investment Admin", "Enter a strong admin password (at least 10 characters):", ui.ButtonSet.OK_CANCEL);
+  if (passPrompt.getSelectedButton() !== ui.Button.OK) return;
+  var password = String(passPrompt.getResponseText() || "");
+  if (password.length < 10) {
+    ui.alert("Password must contain at least 10 characters.");
+    return;
+  }
+  var salt = Utilities.getUuid();
+  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + ":" + password, Utilities.Charset.UTF_8);
+  PropertiesService.getScriptProperties().setProperties({
+    QI_ADMIN_USERNAME: username,
+    QI_ADMIN_SALT: salt,
+    QI_ADMIN_HASH: Utilities.base64Encode(digest)
+  }, true);
+  ui.alert("Admin login saved securely in Apps Script properties. The password is not stored in plain text.");
+}
+
+function authenticateAdmin(request) {
+  var username = String(request.username || "").trim();
+  var password = String(request.password || "");
+  var props = PropertiesService.getScriptProperties();
+  var savedUser = props.getProperty("QI_ADMIN_USERNAME") || "";
+  var salt = props.getProperty("QI_ADMIN_SALT") || "";
+  var savedHash = props.getProperty("QI_ADMIN_HASH") || "";
+  if (!savedUser || !salt || !savedHash) {
+    return jsonResponse({status:"ERROR", message:"Admin login is not configured. Run 'Set Admin Login' from the Quantum Investment menu in Apps Script."});
+  }
+  var cache = CacheService.getScriptCache();
+  var key = "admin_login_" + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, username.toLowerCase())).substring(0, 40);
+  var attempts = Number(cache.get(key) || "0");
+  if (attempts >= 5) return jsonResponse({status:"ERROR", message:"Too many admin login attempts. Try again in 15 minutes."});
+  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + ":" + password, Utilities.Charset.UTF_8);
+  var suppliedHash = Utilities.base64Encode(digest);
+  if (username.toLowerCase() !== savedUser.toLowerCase() || suppliedHash !== savedHash) {
+    cache.put(key, String(attempts + 1), 900);
+    return jsonResponse({status:"ERROR", message:"Invalid administrator username or password."});
+  }
+  cache.remove(key);
+  var token = Utilities.getUuid() + Utilities.getUuid();
+  cache.put("qi_admin_session_" + token, "ADMIN", 21600);
+  return jsonResponse({status:"SUCCESS", authenticated:true, sessionToken:token, username:savedUser});
+}
+
+function isValidAdminSession(token) {
+  if (!token || String(token).length < 32) return false;
+  return CacheService.getScriptCache().get("qi_admin_session_" + String(token)) === "ADMIN";
+}
+
+function getAllDataForAdmin(ss) {
+  // Reuse the existing sheet-to-JSON builder but strip credentials before sending data to the app.
+  var payload = buildAllDataPayload(ss);
+  if (payload.members) {
+    payload.members.forEach(function(member) { delete member.passwordPin; });
+  }
+  return jsonResponse(payload);
 }
 
 function authenticateMember(request) {
