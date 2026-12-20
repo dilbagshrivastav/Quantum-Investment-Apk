@@ -306,6 +306,25 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                         )
 
                         NavigationBarItem(
+                            selected = userTab == 4 && !showPlanHistoryScreen && !showUserPortfolioScreen,
+                            onClick = {
+                                userTab = 4
+                                showPlanHistoryScreen = false
+                                showUserPortfolioScreen = false
+                            },
+                            icon = { Icon(Icons.Default.Calculate, contentDescription = null) },
+                            label = { Text(if (isHindi) "कैलकुलेटर" else "Calculators", fontSize = 10.sp) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.secondary,
+                                indicatorColor = MaterialTheme.colorScheme.secondary,
+                                unselectedIconColor = Color.LightGray,
+                                unselectedTextColor = Color.LightGray
+                            ),
+                            modifier = Modifier.testTag("user_nav_calculators")
+                        )
+
+                        NavigationBarItem(
                             selected = userTab == 3 && !showPlanHistoryScreen && !showUserPortfolioScreen,
                             onClick = {
                                 userTab = 3
@@ -628,6 +647,8 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                                 allPlans = allPlans,
                                 language = language
                             )
+
+                            4 -> CalculatorsScreen(language = language)
 
                             3 -> UserProfileScreen(
                                 user = user,
