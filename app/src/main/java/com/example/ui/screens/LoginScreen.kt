@@ -32,8 +32,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 
 import android.content.Context
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.autofill.ContentType
-import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -237,7 +235,7 @@ fun LoginScreen(
                         onValueChange = { memberIdInput = it; onClearError() },
                         label = { Text(if (isHindi) "सदस्य ID / मोबाइल / नाम *" else "Member ID / Mobile / Name *") },
                         leadingIcon = { Icon(Icons.Default.Badge, contentDescription = null, tint = NavyPrimary) },
-                        modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username }.testTag("member_id_input"),
+                        modifier = Modifier.fillMaxWidth().testTag("member_id_input"),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp)
                     )
@@ -259,7 +257,7 @@ fun LoginScreen(
                         },
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password }.testTag("member_pin_input"),
+                        modifier = Modifier.fillMaxWidth().testTag("member_pin_input"),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp)
                     )
