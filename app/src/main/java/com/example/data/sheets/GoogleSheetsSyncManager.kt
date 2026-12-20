@@ -599,7 +599,14 @@ class GoogleSheetsSyncManager {
                   return processSyncData(ss, e.parameter.data);
                 }
 
+
                 var action = e && e.parameter ? e.parameter.action : "";
+
+                if (action === "authenticateMember") {
+                  var identifier = e && e.parameter ? String(e.parameter.identifier || "").trim() : "";
+                  var pin = e && e.parameter ? String(e.parameter.pin || "") : "";
+                  return authenticateMemberFromSheet(ss, identifier, pin);
+                }
 
                 if (action === "initAllSheets") {
                   ensureAll7SheetsExist(ss);
@@ -787,6 +794,62 @@ class GoogleSheetsSyncManager {
                 }
               }
               return defaultIdx < headers.length ? defaultIdx : 0;
+            }
+
+
+            function authenticateMemberFromSheet(ss, identifier, pin) {
+              if (!identifier || !pin) {
+                return ContentService.createTextOutput(JSON.stringify({
+                  status: "ERROR", message: "Member ID and PIN are required."
+                })).setMimeType(ContentService.MimeType.JSON);
+              }
+              var sheet = ss.getSheetByName("Members");
+              if (!sheet || sheet.getLastRow() < 2) {
+                return ContentService.createTextOutput(JSON.stringify({
+                  status: "ERROR", message: "Member account not found."
+                })).setMimeType(ContentService.MimeType.JSON);
+              }
+              var values = sheet.getDataRange().getValues();
+              var headers = values[0];
+              var idIdx = findHeaderIndex(headers, ["memberid", "id", "memberno", "सदस्यid", "सदस्यकोड"], 0);
+              var nameIdx = findHeaderIndex(headers, ["name", "membername", "customername", "नाम"], 1);
+              var mobileIdx = findHeaderIndex(headers, ["mobile", "phone", "mobileno", "मोबाइल"], 2);
+              var sponsorIdx = findHeaderIndex(headers, ["sponsorid", "referralid", "sponsor", "referral"], 3);
+              var dateIdx = findHeaderIndex(headers, ["joiningdate", "date", "दिनांक"], 4);
+              var pinIdx = findHeaderIndex(headers, ["passwordpin", "password", "pin", "पासवर्ड", "पिन"], 5);
+              var statusIdx = findHeaderIndex(headers, ["status", "स्थिति"], 6);
+              var photoIdx = findHeaderIndex(headers, ["photo", "photouri", "profilepic", "image"], 7);
+              var needle = identifier.toLowerCase();
+              var needleDigits = identifier.replace(/\\D/g, "");
+              for (var r = 1; r < values.length; r++) {
+                var row = values[r];
+                var memberId = String(row[idIdx] || "").trim();
+                var name = String(row[nameIdx] || "").trim();
+                var mobile = String(row[mobileIdx] || "").replace(/\\s/g, "");
+                var id = memberId.toLowerCase();
+                var idWithoutQi = id.indexOf("qi") === 0 ? id.substring(2) : id;
+                var match = id === needle ||
+                  idWithoutQi === needle.replace(/^qi/i, "") ||
+                  name.toLowerCase() === needle ||
+                  (needleDigits && mobile.replace(/\\D/g, "") === needleDigits);
+                if (!match) continue;
+                var storedPin = String(row[pinIdx] || "").trim();
+                var status = String(row[statusIdx] || "Active").trim();
+                if (!storedPin || storedPin !== pin || status.toLowerCase() !== "active") break;
+                return ContentService.createTextOutput(JSON.stringify({
+                  status: "SUCCESS", authenticated: true,
+                  member: {
+                    memberId: memberId, name: name,
+                    mobile: String(row[mobileIdx] || "").trim(),
+                    sponsorId: String(row[sponsorIdx] || "").trim(),
+                    joiningDate: String(row[dateIdx] || "").trim(),
+                    status: status, photoUri: String(row[photoIdx] || "").trim()
+                  }
+                })).setMimeType(ContentService.MimeType.JSON);
+              }
+              return ContentService.createTextOutput(JSON.stringify({
+                status: "ERROR", message: "Invalid Member ID or PIN."
+              })).setMimeType(ContentService.MimeType.JSON);
             }
 
             function doPost(e) {
