@@ -332,6 +332,35 @@ class GoogleSheetsSyncManager {
         put("memberId", memberId)
     })
 
+    suspend fun saveWinnerRecord(
+        webAppUrl: String,
+        adminSessionToken: String,
+        winner: com.example.ui.viewmodel.WinnerModel,
+        setActive: Boolean = true
+    ): Result<String> {
+        val fields = JSONObject().apply {
+            put("winner", JSONObject().apply {
+                put("memberId", winner.memberId)
+                put("name", winner.name)
+                put("monthName", winner.monthName)
+                put("prizeAmount", winner.prizeAmount)
+                put("dateAnnounced", winner.dateAnnounced)
+                put("remarks", winner.remarks)
+            })
+            put("setActive", setActive)
+        }
+        return postAdminAction(webAppUrl, adminSessionToken, "UPSERT_WINNER", fields)
+    }
+
+    suspend fun saveSchemeRecord(
+        webAppUrl: String,
+        adminSessionToken: String,
+        scheme: JSONObject
+    ): Result<String> = postAdminAction(
+        webAppUrl, adminSessionToken, "UPSERT_SCHEME",
+        JSONObject().put("scheme", scheme)
+    )
+
     private suspend fun postAdminAction(
         webAppUrl: String,
         adminSessionToken: String,
@@ -618,6 +647,8 @@ class GoogleSheetsSyncManager {
                 var request = JSON.parse(rawData);
                 if (request.action === "AUTH_MEMBER") return authenticateMember(request);
                 if (request.action === "CHANGE_MEMBER_PIN") return changeMemberPin(request);
+                if (request.action === "UPSERT_WINNER") return upsertWinnerRecord(request);
+                if (request.action === "UPSERT_SCHEME") return upsertSchemeRecord(request);
                 if (request.action === "AUTH_ADMIN") return authenticateAdmin(request);
                 if (!isValidAdminSession(request.sessionToken)) {
                   return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
@@ -723,6 +754,9 @@ class GoogleSheetsSyncManager {
               } else if (type === "WINNER") {
                 sheetName = "Winners";
                 column = 3;
+              } else if (type === "SCHEME") {
+                sheetName = "Schemes";
+                column = 1;
               } else if (type === "ANNOUNCEMENT") {
                 sheetName = "Announcements";
               } else {
@@ -740,6 +774,58 @@ class GoogleSheetsSyncManager {
               }
               if (deleted === 0) return jsonResponse({status:"ERROR", message:"Record was not found."});
               return jsonResponse({status:"SUCCESS", message:type + " record deleted from Google Sheet."});
+            }
+            
+            function upsertWinnerRecord(request) {
+              var w = request.winner || {};
+              var memberId = String(w.memberId || "").trim();
+              var name = String(w.name || "").trim();
+              var monthName = String(w.monthName || "").trim();
+              var prizeAmount = String(w.prizeAmount || "").trim();
+              var dateAnnounced = String(w.dateAnnounced || "").trim();
+              var remarks = String(w.remarks || "").trim();
+              if (!memberId || !name || !monthName || !prizeAmount) {
+                return jsonResponse({status:"ERROR", message:"Member ID, winner name, draw/month and prize amount are required."});
+              }
+              var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Winners");
+              if (!sheet) return jsonResponse({status:"ERROR", message:"Winners sheet is missing. Initialize sheets first."});
+              var rows = sheet.getDataRange().getValues();
+              var targetRow = -1;
+              for (var i = 1; i < rows.length; i++) {
+                if (String(rows[i][2] || "").trim().toLowerCase() === monthName.toLowerCase()) targetRow = i + 1;
+                if (request.setActive === true) sheet.getRange(i + 1, 7).setValue(false);
+              }
+              var row = [memberId, name, monthName, prizeAmount, dateAnnounced || new Date().toLocaleDateString("en-GB"), remarks, request.setActive === false ? "FALSE" : "TRUE"];
+              if (targetRow > 0) sheet.getRange(targetRow, 1, 1, row.length).setValues([row]);
+              else sheet.appendRow(row);
+              return jsonResponse({status:"SUCCESS", message:"Winner saved to Google Sheet."});
+            }
+            
+            function upsertSchemeRecord(request) {
+              var item = request.scheme || {};
+              var schemeId = String(item.schemeId || "").trim();
+              var name = String(item.name || "").trim();
+              var monthlyAmount = Number(item.monthlyAmount);
+              var durationMonths = Number(item.durationMonths);
+              var expectedReturn = Number(item.expectedReturn || 0);
+              var description = String(item.description || "").trim();
+              var status = String(item.status || "Active").trim();
+              if (!name || !isFinite(monthlyAmount) || monthlyAmount <= 0 || !isFinite(durationMonths) || durationMonths < 1 || durationMonths > 600 || !isFinite(expectedReturn) || expectedReturn < 0 || expectedReturn > 1000) {
+                return jsonResponse({status:"ERROR", message:"Enter a scheme name, valid monthly amount, duration (1-600 months) and expected return (0-1000%)."});
+              }
+              if (!schemeId) schemeId = "SCH_" + Utilities.getUuid();
+              var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Schemes");
+              if (!sheet) return jsonResponse({status:"ERROR", message:"Schemes sheet is missing. Initialize sheets first."});
+              var rows = sheet.getDataRange().getValues();
+              var targetRow = -1;
+              for (var i = 1; i < rows.length; i++) {
+                if (String(rows[i][0] || "").trim() === schemeId) { targetRow = i + 1; break; }
+              }
+              var created = targetRow > 0 ? (rows[targetRow - 1][7] || "") : new Date().toLocaleDateString("en-GB");
+              var values = [schemeId, name, monthlyAmount, durationMonths, expectedReturn, description, status, created];
+              if (targetRow > 0) sheet.getRange(targetRow, 1, 1, values.length).setValues([values]);
+              else sheet.appendRow(values);
+              return jsonResponse({status:"SUCCESS", message:"Scheme saved to Google Sheet.", schemeId:schemeId});
             }
             
             function deleteMemberFromSheets(request) {
@@ -957,7 +1043,8 @@ class GoogleSheetsSyncManager {
                     winners: wList,
                     announcements: aList,
                     assets: astList,
-                    sip_transactions: sipList
+                    sip_transactions: sipList,
+                    schemes: getSchemeList(ss)
                   };
             }
             
@@ -1033,12 +1120,21 @@ class GoogleSheetsSyncManager {
                 var row = values[i];
                 var memberId = String(row[idIdx] || "").trim();
                 var name = String(row[nameIdx] || "").trim();
-                var mobile = String(row[mobIdx] || "").replace(/\\s/g, "");
+                var mobile = String(row[mobIdx] || "").replace(/\s/g, "");
                 var status = String(row[statusIdx] || "Active").trim().toLowerCase();
+                var mobileDigits = String(row[mobIdx] || "").replace(/\D/g, "");
+                var identifierDigits = identifier.replace(/\D/g, "");
                 var idMatch = identifier === memberId.toLowerCase() && memberId.toUpperCase() !== "ADMIN001";
-                if (idMatch &&
+                var mobileMatch = identifierDigits.length >= 10 && mobileDigits.length >= 10 &&
+                  identifierDigits.slice(-10) === mobileDigits.slice(-10);
+                var nameMatch = identifier === name.toLowerCase() && name.length > 0;
+                if ((idMatch || mobileMatch || nameMatch) &&
                     String(row[pinIdx] || "").trim() === pin &&
                     status !== "inactive" && status !== "blocked") {
+                  if (matched) {
+                    cache.put(throttleKey, String(attempts + 1), 900);
+                    return jsonResponse({status:"ERROR", code:"AMBIGUOUS_NAME", message:"This name matches more than one member. Please use your Member ID or registered mobile number."});
+                  }
                   matched = {
                     memberId: memberId,
                     name: name,
@@ -1048,7 +1144,6 @@ class GoogleSheetsSyncManager {
                     status: String(row[statusIdx] || "Active").trim(),
                     photoUri: String(row[photoIdx] || "").trim()
                   };
-                  break;
                 }
               }
             
@@ -1106,6 +1201,21 @@ class GoogleSheetsSyncManager {
                 assets:sharedData.assets || [],
                 sip_transactions:memberSipTransactions
               });
+            }
+            
+            function getSchemeList(ss) {
+              var sheet = ss.getSheetByName("Schemes");
+              var values = sheet ? sheet.getDataRange().getValues() : [];
+              var list = [];
+              for (var i = 1; i < values.length; i++) {
+                var row = values[i];
+                if (row[0] && row[1]) list.push({
+                  schemeId:String(row[0]), name:String(row[1]), monthlyAmount:Number(row[2] || 0),
+                  durationMonths:Number(row[3] || 0), expectedReturn:Number(row[4] || 0),
+                  description:String(row[5] || ""), status:String(row[6] || "Active")
+                });
+              }
+              return list;
             }
             
             function processSyncData(ss, rawData) {
@@ -1411,6 +1521,7 @@ class GoogleSheetsSyncManager {
               getOrCreateSheet(ss, "Announcements", ["Announcement ID", "Title", "Message", "Date Posted", "Category", "Is Active", "Must Acknowledge", "Author"], "#EAD1DC");
               getOrCreateSheet(ss, "Assets", ["Asset ID", "Asset Name", "Category", "Live Price (₹)", "GOOGLEFINANCE Formula", "Ticker Symbol", "Last Updated"], "#D0E0E3");
               getOrCreateSheet(ss, "SIP_Transactions", ["Transaction ID", "Member ID", "Asset ID", "Type", "Amount (₹)", "Units", "Date", "Remarks"], "#E6B8AF");
+              getOrCreateSheet(ss, "Schemes", ["Scheme ID", "Scheme Name", "Monthly Amount", "Duration (Months)", "Expected Return (%)", "Description", "Status", "Created Date"], "#D9D2E9");
             }
             
             function getOrCreateSheet(ss, name, headers, tabColor) {
