@@ -68,6 +68,7 @@ function doPost(e) {
     if (!isValidAdminSession(request.sessionToken)) {
       return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
     }
+    if (request.action === "UPDATE_ADMIN_CREDENTIALS") return updateAdminCredentials(request);
     delete request.sessionToken;
     return processSyncData(SpreadsheetApp.getActiveSpreadsheet(), JSON.stringify(request));
   } catch (err) {
@@ -135,6 +136,23 @@ function authenticateAdmin(request) {
 function isValidAdminSession(token) {
   if (!token || String(token).length < 32) return false;
   return CacheService.getScriptCache().get("qi_admin_session_" + String(token)) === "ADMIN";
+}
+
+function updateAdminCredentials(request) {
+  var username = String(request.username || "").trim();
+  var password = String(request.password || "");
+  if (username.length < 3 || password.length < 10) {
+    return jsonResponse({status:"ERROR", message:"Admin username must be 3+ characters and password must be 10+ characters."});
+  }
+  var salt = Utilities.getUuid();
+  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + ":" + password, Utilities.Charset.UTF_8);
+  PropertiesService.getScriptProperties().setProperties({
+    QI_ADMIN_USERNAME: username,
+    QI_ADMIN_SALT: salt,
+    QI_ADMIN_HASH: Utilities.base64Encode(digest)
+  }, true);
+  CacheService.getScriptCache().removeAll([]);
+  return jsonResponse({status:"SUCCESS", message:"Admin credentials updated."});
 }
 
 function getAllDataForAdmin(ss) {
