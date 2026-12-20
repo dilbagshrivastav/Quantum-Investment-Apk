@@ -14,7 +14,6 @@ function onOpen() {
 function doGet(e) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
-    ensureAll7SheetsExist(ss);
 
     // All privileged reads and writes must use POST with a server-issued admin session.
     if (e && e.parameter && (e.parameter.data || e.parameter.action)) {
@@ -434,7 +433,6 @@ function authenticateMember(request) {
   }
 
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  ensureAll7SheetsExist(ss);
   var sheet = ss.getSheetByName("Members");
   var values = sheet.getDataRange().getValues();
   if (values.length < 2) {
