@@ -133,18 +133,6 @@ class QuantumRepository(
         memberDao.deleteMemberById(memberId)
     }
 
-    suspend fun purgeDemoData() {
-        val demoIds = listOf("QI1002", "QI1003", "QI1004", "QI1005", "QI1006")
-        demoIds.forEach { demoId ->
-            sipTransactionDao.deleteTransactionsForMember(demoId)
-            installmentDao.deleteInstallmentsForMember(demoId)
-            planDao.deletePlansForMember(demoId)
-            repaymentDao.deleteRepaymentsForMember(demoId)
-            memberDao.clearSponsorId(demoId)
-            memberDao.deleteMemberById(demoId)
-        }
-    }
-
     suspend fun deletePlan(planId: Long) {
         installmentDao.deleteInstallmentsForPlan(planId)
         repaymentDao.deleteRepaymentsForPlan(planId)
