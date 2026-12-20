@@ -354,6 +354,12 @@ class GoogleSheetsSyncManager {
         return postAdminAction(webAppUrl, adminSessionToken, "UPSERT_WINNER", fields)
     }
 
+    suspend fun payTradingCommission(
+        webAppUrl: String, adminSessionToken: String, payment: JSONObject
+    ): Result<String> = postAdminAction(
+        webAppUrl, adminSessionToken, "PAY_TRADING_COMMISSION", JSONObject().put("payment", payment)
+    )
+
     suspend fun saveTradingTrade(
         webAppUrl: String,
         adminSessionToken: String,
