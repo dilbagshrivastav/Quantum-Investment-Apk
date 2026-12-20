@@ -1266,10 +1266,7 @@ class GoogleSheetsSyncManager {
               var clientShare = net * 0.80;
               var managementFee = net * 0.20;
               var referralPool = managementFee * 0.50;
-              var retainedFee = managementFee - referralPool;
               var tradeId = "TRD_" + Utilities.getUuid();
-              var tradeSheet = ss.getSheetByName("Trading_Transactions");
-              tradeSheet.appendRow([tradeId, clientId, clientName, memberId, referralId, gross, charges, net, clientShare, managementFee, referralPool, retainedFee, date, remarks]);
             
               var referralIds = [];
               var currentId = referralId;
@@ -1290,12 +1287,19 @@ class GoogleSheetsSyncManager {
                 referralIds.push({memberId:currentId, level:level});
                 currentId = String(found[sponsorIdx] || "").trim();
               }
+            
               var rates = [50, 30, 20];
+              var commissionTotal = 0;
               var commissionSheet = ss.getSheetByName("Trading_Commissions");
               for (var ri = 0; ri < referralIds.length; ri++) {
                 var amount = referralPool * rates[ri] / 100;
+                commissionTotal += amount;
                 commissionSheet.appendRow(["COM_" + Utilities.getUuid(), tradeId, clientId, referralIds[ri].memberId, referralIds[ri].level, rates[ri], amount, "Pending", date]);
               }
+              var retainedFee = managementFee - commissionTotal;
+              var tradeSheet = ss.getSheetByName("Trading_Transactions");
+              tradeSheet.appendRow([tradeId, clientId, clientName, memberId, referralId, gross, charges, net, clientShare, managementFee, referralPool, retainedFee, date, remarks]);
+            
               return jsonResponse({
                 status:"SUCCESS", message:"Trading profit split and referral commissions saved to Google Sheets.",
                 trade:{tradeId:tradeId, grossProfit:gross, tradingCharges:charges, netProfit:net, clientShare:clientShare, managementFee:managementFee, referralPool:referralPool, quantumRetainedFee:retainedFee}
