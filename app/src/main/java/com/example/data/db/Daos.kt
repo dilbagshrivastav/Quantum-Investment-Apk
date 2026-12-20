@@ -47,6 +47,9 @@ interface MemberDao {
     @Query("SELECT * FROM members ORDER BY memberId ASC")
     suspend fun getAllMembersDirect(): List<MemberEntity>
 
+    @Query("DELETE FROM members WHERE memberId != :memberId AND isAdmin = 0")
+    suspend fun deleteAllMembersExcept(memberId: String)
+
     @Query("DELETE FROM members WHERE memberId = :memberId")
     suspend fun deleteMemberById(memberId: String)
 
@@ -131,6 +134,8 @@ interface GoogleSheetConfigDao {
 
 @Dao
 interface RepaymentDao {
+    @Query("DELETE FROM repayments WHERE memberId != :memberId")
+    suspend fun deleteRepaymentsExceptMember(memberId: String)
     @Query("SELECT * FROM repayments ORDER BY repaymentId DESC")
     fun getAllRepayments(): Flow<List<RepaymentEntity>>
 
@@ -185,6 +190,8 @@ interface AssetDao {
 
 @Dao
 interface SipTransactionDao {
+    @Query("DELETE FROM sip_transactions WHERE memberId != :memberId")
+    suspend fun deleteTransactionsExceptMember(memberId: String)
     @Query("SELECT * FROM sip_transactions WHERE UPPER(TRIM(memberId)) = UPPER(TRIM(:memberId)) OR UPPER(TRIM(memberId)) = UPPER(TRIM(REPLACE(:memberId, 'QI', ''))) OR 'QI' || UPPER(TRIM(memberId)) = UPPER(TRIM(:memberId)) ORDER BY date DESC, transactionId DESC")
     fun getTransactionsForMember(memberId: String): Flow<List<SipTransactionEntity>>
 
