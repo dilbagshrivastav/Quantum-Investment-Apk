@@ -1296,7 +1296,11 @@ class GoogleSheetsSyncManager {
               if (!memberId || !isFinite(amount) || amount <= 0) return jsonResponse({status:"ERROR", message:"Member ID and a positive earned commission amount are required."});
               var ss = SpreadsheetApp.getActiveSpreadsheet();
               ensureAll7SheetsExist(ss);
-              if (!findMemberById(ss, memberId)) return jsonResponse({status:"ERROR", message:"Member ID was not found in the Members sheet."});
+              var membersSheet = ss.getSheetByName("Members");
+              var memberRows = membersSheet ? membersSheet.getDataRange().getValues() : [];
+              var memberFound = false;
+              for (var mi = 1; mi < memberRows.length; mi++) if (String(memberRows[mi][0] || "").trim().toLowerCase() === memberId.toLowerCase()) { memberFound = true; break; }
+              if (!memberFound) return jsonResponse({status:"ERROR", message:"Member ID was not found in the Members sheet."});
               var sheet = ss.getSheetByName("Scheme_Commissions");
               var entryId = "SC_EARN_" + Utilities.getUuid();
               sheet.appendRow([entryId, memberId, amount, "EARNED", String(p.date || new Date().toLocaleDateString("en-GB")), "", "", String(p.remarks || "")]);
