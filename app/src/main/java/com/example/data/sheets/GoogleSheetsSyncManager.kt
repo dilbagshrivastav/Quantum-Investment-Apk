@@ -71,43 +71,34 @@ class GoogleSheetsSyncManager {
     )
 
     suspend fun initializeAllSheetsOnServer(
-        webAppUrl: String
+        webAppUrl: String,
+        adminSessionToken: String
     ): SyncResult = withContext(Dispatchers.IO) {
         val urlValidation = validateWebAppUrl(webAppUrl)
-        if (urlValidation != null) {
-            return@withContext SyncResult.Error(urlValidation)
-        }
-
+        if (urlValidation != null) return@withContext SyncResult.Error(urlValidation)
+        if (adminSessionToken.isBlank()) return@withContext SyncResult.Error("Administrator sign-in required.")
         try {
-            val fullUrl = "${webAppUrl.trim()}?action=initAllSheets"
-            val request = Request.Builder().url(fullUrl).get().build()
-            var response = client.newCall(request).execute()
-
-            if (response.code in 300..399) {
-                val redirectUrl = response.header("Location")
-                if (!redirectUrl.isNullOrBlank()) {
-                    response = client.newCall(Request.Builder().url(redirectUrl).get().build()).execute()
+            val payload = JSONObject().apply {
+                put("action", "INIT_ALL_SHEETS")
+                put("sessionToken", adminSessionToken)
+            }
+            val request = Request.Builder().url(webAppUrl.trim())
+                .header("Accept", "application/json")
+                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful || body.isBlank() || body.contains("<html", ignoreCase = true)) {
+                    return@withContext SyncResult.Error("Could not initialize Google Sheets (HTTP ${response.code}).")
                 }
-            }
-
-            val responseBody = response.body?.string() ?: ""
-            if (responseBody.contains("<html", ignoreCase = true) || responseBody.contains("<!DOCTYPE", ignoreCase = true)) {
-                return@withContext SyncResult.Error("Apps Script needs 'Who has access: Anyone'. Please re-deploy web app.")
-            }
-
-            if (response.isSuccessful || response.code == 200) {
-                try {
-                    val json = JSONObject(responseBody)
-                    if (json.optString("status") == "ERROR") {
-                        return@withContext SyncResult.Error(json.optString("message", "Error initializing sheets"))
-                    }
-                } catch (_: Exception) {}
-                SyncResult.Success("All 7 sheets verified and created in Google Spreadsheet!", 7)
-            } else {
-                SyncResult.Error("HTTP ${response.code}: $responseBody")
+                val json = JSONObject(body)
+                if (json.optString("status") != "SUCCESS") {
+                    return@withContext SyncResult.Error(json.optString("message", "Sheet initialization failed."))
+                }
+                SyncResult.Success(json.optString("message", "All 7 sheets verified and created."), 7)
             }
         } catch (e: Exception) {
-            SyncResult.Error(e.localizedMessage ?: "Failed to connect to Google Apps Script")
+            SyncResult.Error(e.localizedMessage ?: "Failed to initialize Google Sheets.")
         }
     }
 
@@ -204,281 +195,31 @@ class GoogleSheetsSyncManager {
         adminSessionToken: String = ""
     ): Result<JSONObject> = withContext(Dispatchers.IO) {
         val urlValidation = validateWebAppUrl(webAppUrl)
-        if (urlValidation != null) {
-            return@withContext Result.failure(Exception(urlValidation))
-        }
-
-        try {
-            val cleanUrl = webAppUrl.trim().trim('"', '\'', '`', ' ')
-            val baseUrl = cleanUrl.trimEnd('?', '&')
-            val tokenParam = java.net.URLEncoder.encode(adminSessionToken, "UTF-8")
-            val fullUrl = if (baseUrl.contains("?")) "$baseUrl&action=getAllData&token=$tokenParam" else "$baseUrl?action=getAllData&token=$tokenParam"
-
-            val getRequest = Request.Builder()
-                .url(fullUrl)
-                .header("User-Agent", "Mozilla/5.0 (Android; QuantumApp)")
-                .header("Accept", "application/json, text/plain, */*")
-                .get()
-                .build()
-
-            var response = client.newCall(getRequest).execute()
-            var redirectCount = 0
-            while (response.code in 300..399 && redirectCount < 6) {
-                val redirectUrl = response.header("Location") ?: break
-                response.close()
-                val nextReq = Request.Builder()
-                    .url(redirectUrl)
-                    .header("User-Agent", "Mozilla/5.0 (Android; QuantumApp)")
-                    .header("Accept", "application/json, text/plain, */*")
-                    .get()
-                    .build()
-                response = client.newCall(nextReq).execute()
-                redirectCount++
-            }
-
-            var responseBody = response.body?.string() ?: ""
-
-            // Resilient check: If GET returned HTML error page or greeting without member/payment lists, try POST fallback
-            val isHtml = responseBody.contains("<html", ignoreCase = true) || responseBody.contains("<!DOCTYPE", ignoreCase = true)
-            val lacksData = !responseBody.contains("members", ignoreCase = true) && !responseBody.contains("payments", ignoreCase = true) && !responseBody.contains("plans", ignoreCase = true)
-
-            if (isHtml || lacksData || !response.isSuccessful) {
-                Log.d(TAG, "GET request did not return data list (code=${response.code}). Attempting POST fallback with action=getAllData")
-                try {
-                    val postPayload = JSONObject().apply {
-                        put("action", "getAllData")
-                    }
-                    val reqBody = postPayload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
-                    val postReq = Request.Builder()
-                        .url(baseUrl)
-                        .header("User-Agent", "Mozilla/5.0 (Android; QuantumApp)")
-                        .header("Accept", "application/json, text/plain, */*")
-                        .post(reqBody)
-                        .build()
-
-                    var postResp = client.newCall(postReq).execute()
-                    var pRedirect = 0
-                    while (postResp.code in 300..399 && pRedirect < 6) {
-                        val loc = postResp.header("Location") ?: break
-                        postResp.close()
-                        val nextReq = Request.Builder()
-                            .url(loc)
-                            .header("User-Agent", "Mozilla/5.0 (Android; QuantumApp)")
-                            .header("Accept", "application/json, text/plain, */*")
-                            .get()
-                            .build()
-                        postResp = client.newCall(nextReq).execute()
-                        pRedirect++
-                    }
-                    val pBody = postResp.body?.string() ?: ""
-                    if (pBody.isNotBlank() && !pBody.contains("<html", ignoreCase = true)) {
-                        responseBody = pBody
-                        response = postResp
-                    }
-                } catch (pe: Exception) {
-                    Log.e(TAG, "POST fallback also encountered error: ${pe.message}")
-                }
-            }
-
-            if (responseBody.contains("<html", ignoreCase = true) || responseBody.contains("<!DOCTYPE", ignoreCase = true)) {
-                return@withContext Result.failure(Exception("Sheet Web App returned HTML error page (HTTP ${response.code}). Please verify Web App deployment access is set to 'Anyone'."))
-            }
-
-            if (responseBody.isNotBlank()) {
-                // Try extracting pure JSON if surrounded by whitespace or non-JSON wrapper
-                val trimmed = responseBody.trim()
-                val jsonStartIndex = trimmed.indexOf('{')
-                val jsonEndIndex = trimmed.lastIndexOf('}')
-                val jsonStringToParse = if (jsonStartIndex >= 0 && jsonEndIndex > jsonStartIndex) {
-                    trimmed.substring(jsonStartIndex, jsonEndIndex + 1)
-                } else {
-                    trimmed
-                }
-
-                val json = JSONObject(jsonStringToParse)
-                if (json.optString("status") == "ERROR") {
-                    return@withContext Result.failure(Exception(json.optString("message", "Google Apps Script reported an error.")))
-                }
-                return@withContext Result.success(json)
-            }
-            Result.failure(Exception("Invalid or empty response from Google Sheet Web App: $responseBody"))
-        } catch (e: Exception) {
-            Log.e(TAG, "fetchDataFromSheet failed", e)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun deleteSheetRecord(
-        webAppUrl: String,
-        adminSessionToken: String,
-        recordType: String,
-        recordId: String
-    ): Result<String> = withContext(Dispatchers.IO) {
-        if (adminSessionToken.isBlank()) return@withContext Result.failure(Exception("Administrator session expired. Please sign in again."))
-        if (recordType.isBlank() || recordId.isBlank()) return@withContext Result.failure(Exception("Record type and ID are required."))
+        if (urlValidation != null) return@withContext Result.failure(Exception(urlValidation))
+        if (adminSessionToken.isBlank()) return@withContext Result.failure(Exception("Administrator sign-in required."))
         try {
             val payload = JSONObject().apply {
-                put("action", "DELETE_RECORD")
+                put("action", "GET_ALL_DATA")
                 put("sessionToken", adminSessionToken)
-                put("recordType", recordType)
-                put("recordId", recordId)
             }
             val request = Request.Builder().url(webAppUrl.trim())
+                .header("User-Agent", "QuantumInvestment-Android")
                 .header("Accept", "application/json")
                 .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
                 .build()
             client.newCall(request).execute().use { response ->
                 val body = response.body?.string().orEmpty()
                 if (!response.isSuccessful || body.isBlank() || body.contains("<html", ignoreCase = true)) {
-                    return@withContext Result.failure(Exception("Sheet deletion service unavailable (HTTP ${response.code})."))
+                    return@withContext Result.failure(Exception("Google Sheets data request failed (HTTP ${response.code})."))
                 }
                 val json = JSONObject(body)
                 if (json.optString("status") != "SUCCESS") {
-                    return@withContext Result.failure(Exception(json.optString("message", "Sheet deletion failed.")))
-                }
-                Result.success(json.optString("message", "Record deleted from Google Sheet."))
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Sheet record deletion failed", e)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun deleteMember(
-        webAppUrl: String,
-        adminSessionToken: String,
-        memberId: String
-    ): Result<String> = withContext(Dispatchers.IO) {
-        val urlValidation = validateWebAppUrl(webAppUrl)
-        if (urlValidation != null) return@withContext Result.failure(Exception(urlValidation))
-        if (adminSessionToken.isBlank()) return@withContext Result.failure(Exception("Administrator session expired. Please sign in again."))
-        if (memberId.isBlank()) return@withContext Result.failure(Exception("Member ID is required."))
-        try {
-            val payload = JSONObject().apply {
-                put("action", "DELETE_MEMBER")
-                put("sessionToken", adminSessionToken)
-                put("memberId", memberId.trim())
-            }
-            val request = Request.Builder().url(webAppUrl.trim())
-                .header("Accept", "application/json")
-                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-                .build()
-            client.newCall(request).execute().use { response ->
-                val body = response.body?.string().orEmpty()
-                if (!response.isSuccessful || body.isBlank() || body.contains("<html", ignoreCase = true)) {
-                    return@withContext Result.failure(Exception("Member deletion service unavailable (HTTP ${response.code})."))
-                }
-                val json = JSONObject(body)
-                if (json.optString("status") != "SUCCESS") {
-                    return@withContext Result.failure(Exception(json.optString("message", "Member deletion failed.")))
-                }
-                Result.success(json.optString("message", "Member and associated records deleted."))
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Member deletion failed", e)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun changeMemberPin(
-        webAppUrl: String,
-        memberId: String,
-        currentPin: String,
-        newPin: String
-    ): Result<String> = withContext(Dispatchers.IO) {
-        val urlValidation = validateWebAppUrl(webAppUrl)
-        if (urlValidation != null) return@withContext Result.failure(Exception(urlValidation))
-        if (memberId.isBlank() || currentPin.isBlank() || newPin.trim().length < 4) {
-            return@withContext Result.failure(Exception("Member ID, current PIN and new PIN (4+ characters) are required."))
-        }
-        try {
-            val payload = JSONObject().apply {
-                put("action", "CHANGE_MEMBER_PIN")
-                put("memberId", memberId.trim())
-                put("currentPin", currentPin.trim())
-                put("newPin", newPin.trim())
-            }
-            val request = Request.Builder().url(webAppUrl.trim())
-                .header("Accept", "application/json")
-                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-                .build()
-            client.newCall(request).execute().use { response ->
-                val body = response.body?.string().orEmpty()
-                if (!response.isSuccessful || body.isBlank() || body.contains("<html", ignoreCase = true)) {
-                    return@withContext Result.failure(Exception("PIN service unavailable (HTTP ${response.code})."))
-                }
-                val json = JSONObject(body)
-                if (json.optString("status") != "SUCCESS") {
-                    return@withContext Result.failure(Exception(json.optString("message", "PIN update failed.")))
-                }
-                Result.success(json.optString("message", "PIN updated."))
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Member PIN change failed", e)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun authenticateAdmin(webAppUrl: String, username: String, password: String): Result<JSONObject> = withContext(Dispatchers.IO) {
-        val urlValidation = validateWebAppUrl(webAppUrl)
-        if (urlValidation != null) return@withContext Result.failure(Exception(urlValidation))
-        if (username.isBlank() || password.isBlank()) return@withContext Result.failure(Exception("Admin username and password are required."))
-        try {
-            val payload = JSONObject().apply {
-                put("action", "AUTH_ADMIN")
-                put("username", username.trim())
-                put("password", password)
-            }
-            val request = Request.Builder().url(webAppUrl.trim())
-                .header("Accept", "application/json")
-                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-                .build()
-            client.newCall(request).execute().use { response ->
-                val body = response.body?.string().orEmpty()
-                if (!response.isSuccessful || body.isBlank() || body.contains("<html", ignoreCase = true)) {
-                    return@withContext Result.failure(Exception("Admin login service unavailable (HTTP ${response.code})."))
-                }
-                val json = JSONObject(body)
-                if (json.optString("status") != "SUCCESS" || json.optString("sessionToken").isBlank()) {
-                    return@withContext Result.failure(Exception(json.optString("message", "Admin login failed.")))
+                    return@withContext Result.failure(Exception(json.optString("message", "Google Sheets data request failed.")))
                 }
                 Result.success(json)
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Server-side admin authentication failed", e)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun updateAdminCredentials(
-        webAppUrl: String,
-        sessionToken: String,
-        username: String,
-        password: String
-    ): Result<String> = withContext(Dispatchers.IO) {
-        if (sessionToken.isBlank()) return@withContext Result.failure(Exception("Admin session expired. Please sign in again."))
-        if (username.trim().length < 3 || password.length < 10) {
-            return@withContext Result.failure(Exception("Admin username must be 3+ characters and password must be 10+ characters."))
-        }
-        try {
-            val payload = JSONObject().apply {
-                put("action", "UPDATE_ADMIN_CREDENTIALS")
-                put("sessionToken", sessionToken)
-                put("username", username.trim())
-                put("password", password)
-            }
-            val request = Request.Builder().url(webAppUrl.trim())
-                .header("Accept", "application/json")
-                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-                .build()
-            client.newCall(request).execute().use { response ->
-                val body = response.body?.string().orEmpty()
-                if (!response.isSuccessful || body.isBlank()) return@withContext Result.failure(Exception("Could not update admin credentials."))
-                val json = JSONObject(body)
-                if (json.optString("status") != "SUCCESS") return@withContext Result.failure(Exception(json.optString("message", "Update failed.")))
-                Result.success(json.optString("message", "Admin credentials updated."))
-            }
-        } catch (e: Exception) {
+            Log.e(TAG, "Authenticated Google Sheets data fetch failed", e)
             Result.failure(e)
         }
     }
