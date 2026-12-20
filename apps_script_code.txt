@@ -459,10 +459,19 @@ function authenticateMember(request) {
     var name = String(row[nameIdx] || "").trim();
     var mobile = String(row[mobIdx] || "").replace(/\\s/g, "");
     var status = String(row[statusIdx] || "Active").trim().toLowerCase();
+    var mobileDigits = String(row[mobIdx] || "").replace(/\\D/g, "");
+    var identifierDigits = identifier.replace(/\\D/g, "");
     var idMatch = identifier === memberId.toLowerCase() && memberId.toUpperCase() !== "ADMIN001";
-    if (idMatch &&
+    var mobileMatch = identifierDigits.length >= 10 && mobileDigits.length >= 10 &&
+      identifierDigits.slice(-10) === mobileDigits.slice(-10);
+    var nameMatch = identifier === name.toLowerCase() && name.length > 0;
+    if ((idMatch || mobileMatch || nameMatch) &&
         String(row[pinIdx] || "").trim() === pin &&
         status !== "inactive" && status !== "blocked") {
+      if (matched) {
+        cache.put(throttleKey, String(attempts + 1), 900);
+        return jsonResponse({status:"ERROR", code:"AMBIGUOUS_NAME", message:"This name matches more than one member. Please use your Member ID or registered mobile number."});
+      }
       matched = {
         memberId: memberId,
         name: name,
