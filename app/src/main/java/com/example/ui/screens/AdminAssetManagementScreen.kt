@@ -128,11 +128,11 @@ fun AdminAssetManagementScreen(
                                 Text("No assets configured yet", fontWeight = FontWeight.Bold)
                                 Button(
                                     onClick = {
-                                        viewModel.refreshLiveMarketRates()
+                                        showAddDialog = true
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary)
                                 ) {
-                                    Text("Load Default Assets (Gold, Silver, Nifty)")
+                                    Text("Add First Asset")
                                 }
                             }
                         }
