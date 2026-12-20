@@ -16,31 +16,9 @@ function doGet(e) {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     ensureAll7SheetsExist(ss);
 
-    if (e && e.parameter && e.parameter.data) {
-      var writePayload = JSON.parse(e.parameter.data);
-      if (!isValidAdminSession(writePayload.sessionToken)) {
-        return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Authenticated administrator session required."});
-      }
-      delete writePayload.sessionToken;
-      return processSyncData(ss, JSON.stringify(writePayload));
-    }
-
-    var action = e && e.parameter ? e.parameter.action : "";
-
-    if (action === "initAllSheets") {
-      ensureAll7SheetsExist(ss);
-      return ContentService.createTextOutput(JSON.stringify({
-        status: "SUCCESS",
-        message: "All 7 sheets created and verified successfully in Google Spreadsheet!"
-      })).setMimeType(ContentService.MimeType.JSON);
-    }
-
-    if (action === "getAllData" || action === "getPayments" || action === "getData") {
-      var token = e && e.parameter ? String(e.parameter.token || "") : "";
-      if (!isValidAdminSession(token)) {
-        return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
-      }
-      return getAllDataForAdmin(ss);
+    // All privileged reads and writes must use POST with a server-issued admin session.
+    if (e && e.parameter && (e.parameter.data || e.parameter.action)) {
+      return jsonResponse({status:"ERROR", code:"POST_REQUIRED", message:"Use the authenticated POST endpoint."});
     }
 
     return ContentService.createTextOutput(JSON.stringify({
