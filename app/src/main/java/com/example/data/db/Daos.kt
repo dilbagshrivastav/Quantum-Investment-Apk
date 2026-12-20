@@ -62,6 +62,9 @@ interface MemberDao {
 
 @Dao
 interface PlanDao {
+    @Query("DELETE FROM plans WHERE memberId != :memberId")
+    suspend fun deletePlansExceptMember(memberId: String)
+
     @Query("SELECT * FROM plans WHERE memberId = :memberId ORDER BY planNumber ASC")
     fun getPlansForMember(memberId: String): Flow<List<PlanEntity>>
 
@@ -95,6 +98,9 @@ interface PlanDao {
 
 @Dao
 interface InstallmentDao {
+    @Query("DELETE FROM installments WHERE memberId != :memberId")
+    suspend fun deleteInstallmentsExceptMember(memberId: String)
+
     @Query("SELECT * FROM installments WHERE planId = :planId ORDER BY monthNumber ASC")
     fun getInstallmentsForPlan(planId: Long): Flow<List<InstallmentEntity>>
 
