@@ -303,6 +303,42 @@ class GoogleSheetsSyncManager {
         }
     }
 
+    suspend fun deleteMember(
+        webAppUrl: String,
+        adminSessionToken: String,
+        memberId: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val urlValidation = validateWebAppUrl(webAppUrl)
+        if (urlValidation != null) return@withContext Result.failure(Exception(urlValidation))
+        if (adminSessionToken.isBlank()) return@withContext Result.failure(Exception("Administrator session expired. Please sign in again."))
+        if (memberId.isBlank()) return@withContext Result.failure(Exception("Member ID is required."))
+        try {
+            val payload = JSONObject().apply {
+                put("action", "DELETE_MEMBER")
+                put("sessionToken", adminSessionToken)
+                put("memberId", memberId.trim())
+            }
+            val request = Request.Builder().url(webAppUrl.trim())
+                .header("Accept", "application/json")
+                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful || body.isBlank() || body.contains("<html", ignoreCase = true)) {
+                    return@withContext Result.failure(Exception("Member deletion service unavailable (HTTP ${response.code})."))
+                }
+                val json = JSONObject(body)
+                if (json.optString("status") != "SUCCESS") {
+                    return@withContext Result.failure(Exception(json.optString("message", "Member deletion failed.")))
+                }
+                Result.success(json.optString("message", "Member and associated records deleted."))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Member deletion failed", e)
+            Result.failure(e)
+        }
+    }
+
     suspend fun changeMemberPin(
         webAppUrl: String,
         memberId: String,
