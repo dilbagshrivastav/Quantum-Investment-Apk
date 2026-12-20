@@ -97,28 +97,8 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         loadSavedWinner()
         loadSavedAnnouncements()
         
-        // Auto-sync with Google Sheet on startup if configured and ensure members exist
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                // Production member and payment records are loaded only from Google Sheets.
-                val latestUrl = "https://script.google.com/macros/s/AKfycbyq9r5DRSRjwxT4bL5eauRRDYr3hj1dY_7GbJFSpkw2DE8FhLFioRpWECOxLGgJT_fFqA/exec"
-                val config = repository.googleSheetConfig.firstOrNull()
-                if (config == null || config.webAppUrl.isBlank() || config.webAppUrl.contains("AKfycbxoGneNATpyVyjjYL44Ot1O_5GjnmorrHt39tV5L1hR-9ZTLbZJsosUHzMc0WtUhPKXsA")) {
-                    repository.saveGoogleSheetConfig(
-                        GoogleSheetConfigEntity(
-                            id = 1,
-                            webAppUrl = latestUrl,
-                            sheetId = config?.sheetId ?: "12VexQ3OnH7MI6P4DpU8grRSsEVdgK_YF2Ee7_oYLQhI",
-                            autoSyncEnabled = true,
-                            lastSyncedAt = "Auto-configured"
-                        )
-                    )
-                }
-                syncFromGoogleSheet()
-            } catch (e: Exception) {
-                Log.e("QuantumViewModel", "Initial background sync error", e)
-            }
-        }
+        // Do not download all members on startup. Member records are fetched only
+        // after the server verifies that member's credentials.
     }
 
     private fun loadSavedAdminCredentials() {
@@ -529,121 +509,55 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val identifier = memberIdInput.trim()
             val pin = passwordPinInput.trim()
-
             if (identifier.isBlank() || pin.isBlank()) {
-                _loginError.value = "Please enter Member ID / Mobile / Name and Password"
+                _loginError.value = if (_language.value == "hi") "कृपया सदस्य ID और PIN भरें।" else "Please enter Member ID and PIN."
                 return@launch
             }
 
             _loginError.value = null
-
-            // Quick check: If user typed admin credentials in main login form, redirect to admin login immediately
-            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
-            val savedAdminUser = prefs.getString("admin_username", _adminUsername.value) ?: _adminUsername.value
-            val savedAdminPass = prefs.getString("admin_password", _adminPassword.value) ?: _adminPassword.value
-            val adminFromDb = repository.getMemberDirect("ADMIN001")
-            val expectedUser = if (savedAdminUser.isNotBlank()) savedAdminUser else (adminFromDb?.name ?: "admin")
-            val expectedPass = if (savedAdminPass.isNotBlank()) savedAdminPass else (adminFromDb?.passwordPin?.trim().orEmpty())
-
-            val isExplicitAdminUser = identifier.equals(expectedUser, ignoreCase = true) ||
-                    (expectedUser.equals("admin", ignoreCase = true) && (identifier.equals("admin001", ignoreCase = true) || identifier.equals("admin", ignoreCase = true)))
-            val isExplicitAdminPass = pin == expectedPass
-            if (isExplicitAdminUser && isExplicitAdminPass) {
-                loginAdmin(identifier, pin)
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            if (url.isBlank()) {
+                _loginError.value = if (_language.value == "hi") "Google Sheet लॉगिन सेवा कॉन्फ़िगर नहीं है।" else "Google Sheets login service is not configured."
                 return@launch
             }
 
-            // 1. LOCAL FIRST CHECK (Instant login from local database)
-            var member = repository.getMemberByIdOrName(identifier)
-            if (member == null) {
-                val allM = repository.getAllMembersDirect()
-                val cleanId = identifier.trim()
-                val cleanWithoutQi = cleanId.removePrefix("QI").removePrefix("qi").trim()
-                member = allM.find { m ->
-                    val mIdClean = m.memberId.removePrefix("QI").removePrefix("qi").trim()
-                    m.memberId.equals(cleanId, ignoreCase = true) ||
-                    m.memberId.equals("QI$cleanId", ignoreCase = true) ||
-                    (cleanWithoutQi.isNotEmpty() && mIdClean.equals(cleanWithoutQi, ignoreCase = true)) ||
-                    m.name.equals(cleanId, ignoreCase = true) ||
-                    m.name.contains(cleanId, ignoreCase = true) ||
-                    m.mobile.replace(" ", "").equals(cleanId.replace(" ", ""), ignoreCase = true)
-                }
+            _isSyncing.value = true
+            val authResult = withTimeoutOrNull(20000L) {
+                syncManager.authenticateMember(url, identifier, pin)
+            }
+            _isSyncing.value = false
+
+            if (authResult == null) {
+                _loginError.value = if (_language.value == "hi") "लॉगिन सेवा का समय समाप्त हो गया।" else "Login request timed out."
+                return@launch
+            }
+            if (authResult.isFailure) {
+                _loginError.value = authResult.exceptionOrNull()?.message ?: "Login failed."
+                return@launch
             }
 
-            if (member != null) {
-                val expectedPin = member.passwordPin.trim()
-                if (expectedPin.isNotEmpty() && pin == expectedPin) {
-                    _currentUser.value = member
-                    _isAdminLoggedIn.value = false // Member login strictly opens member portal
-                    _loginError.value = null
-                    if (_activeAnnouncement.value?.isActive == true && _activeAnnouncement.value?.mustAcknowledgeOnLogin == true) {
-                        _showLoginAnnouncementDialog.value = true
-                    }
-
-                    // Refresh latest live data from Google Sheets upon login
-                    syncFromGoogleSheet()
-                    return@launch
-                } else {
-                    _loginError.value = "Incorrect Password / PIN for ${member.name}"
+            val response = authResult.getOrNull() ?: run {
+                _loginError.value = "Empty login response."
+                return@launch
+            }
+            try {
+                parseAndApplySheetData(response)
+                val memberId = response.optJSONArray("members")?.optJSONObject(0)?.optString("memberId").orEmpty()
+                val authenticatedMember = repository.getMemberDirect(memberId)
+                if (authenticatedMember == null || memberId.isBlank()) {
+                    _loginError.value = "Authenticated member record could not be loaded."
                     return@launch
                 }
+                _currentUser.value = authenticatedMember.copy(passwordPin = "")
+                _isAdminLoggedIn.value = false
+                _loginError.value = null
+                if (_activeAnnouncement.value?.isActive == true && _activeAnnouncement.value?.mustAcknowledgeOnLogin == true) {
+                    _showLoginAnnouncementDialog.value = true
+                }
+            } catch (e: Exception) {
+                Log.e("QuantumViewModel", "Unable to apply authenticated member data", e)
+                _loginError.value = e.localizedMessage ?: "Unable to load member account."
             }
-
-            // 2. NETWORK SYNC (Fallback sync if member NOT found locally)
-            val url = googleSheetConfig.value?.webAppUrl ?: ""
-            if (url.isNotBlank()) {
-                try {
-                    withTimeoutOrNull(15000L) {
-                        val result = syncManager.fetchDataFromSheet(url)
-                        if (result.isSuccess) {
-                            val json = result.getOrNull()
-                            if (json != null) {
-                                parseAndApplySheetData(json)
-                            }
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.e("QuantumViewModel", "Fallback sync during login error", e)
-                }
-
-                // Re-check local database after sync attempt
-                member = repository.getMemberByIdOrName(identifier)
-                if (member == null) {
-                    val allM = repository.getAllMembersDirect()
-                    val cleanId = identifier.trim()
-                    val cleanWithoutQi = cleanId.removePrefix("QI").removePrefix("qi").trim()
-                    member = allM.find { m ->
-                        val mIdClean = m.memberId.removePrefix("QI").removePrefix("qi").trim()
-                        m.memberId.equals(cleanId, ignoreCase = true) ||
-                        m.memberId.equals("QI$cleanId", ignoreCase = true) ||
-                        (cleanWithoutQi.isNotEmpty() && mIdClean.equals(cleanWithoutQi, ignoreCase = true)) ||
-                        m.name.equals(cleanId, ignoreCase = true) ||
-                        m.name.contains(cleanId, ignoreCase = true) ||
-                        m.mobile.replace(" ", "").equals(cleanId.replace(" ", ""), ignoreCase = true)
-                    }
-                }
-
-                if (member != null) {
-                    val expectedPin = member.passwordPin.trim()
-                    if (expectedPin.isNotEmpty() && pin == expectedPin) {
-                        _currentUser.value = member
-                        _isAdminLoggedIn.value = false
-                        _loginError.value = null
-                        if (_activeAnnouncement.value?.isActive == true && _activeAnnouncement.value?.mustAcknowledgeOnLogin == true) {
-                            _showLoginAnnouncementDialog.value = true
-                        }
-                        syncFromGoogleSheet()
-                        return@launch
-                    } else {
-                        _loginError.value = "Incorrect Password / PIN for ${member.name}"
-                        return@launch
-                    }
-                }
-            }
-
-            // 3. MEMBER NOT FOUND - DO NOT AUTO-REGISTER
-            _loginError.value = if (_language.value == "hi") "आपका खाता नहीं मिला। कृपया एडमिन से संपर्क करें।" else "Account not found. Please contact Admin to register."
-            return@launch
         }
     }
 
