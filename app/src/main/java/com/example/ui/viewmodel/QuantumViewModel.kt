@@ -161,91 +161,14 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun loadSavedWinner() {
-        try {
-            val prefs = getApplication<Application>().getSharedPreferences("winner_prefs", android.content.Context.MODE_PRIVATE)
-            val mId = prefs.getString("winner_member_id", null)
-            val name = prefs.getString("winner_name", null)
-            val month = prefs.getString("winner_month", null)
-            val prize = prefs.getString("winner_prize", null)
-            val date = prefs.getString("winner_date", null)
-            val remarks = prefs.getString("winner_remarks", null)
-            val winnersJsonStr = prefs.getString("all_winners_json", null)
-
-            val winnerList = mutableListOf<WinnerModel>()
-
-            if (!winnersJsonStr.isNullOrBlank()) {
-                try {
-                    val array = org.json.JSONArray(winnersJsonStr)
-                    for (i in 0 until array.length()) {
-                        val obj = array.getJSONObject(i)
-                        winnerList.add(
-                            WinnerModel(
-                                memberId = obj.optString("memberId"),
-                                name = obj.optString("name"),
-                                monthName = obj.optString("monthName"),
-                                prizeAmount = obj.optString("prizeAmount"),
-                                dateAnnounced = obj.optString("dateAnnounced"),
-                                remarks = obj.optString("remarks")
-                            )
-                        )
-                    }
-                } catch (e: Exception) {
-                    Log.e("QuantumViewModel", "Error parsing winners JSON", e)
-                }
-            }
-
-            if (mId != null && name != null) {
-                val currentWinner = WinnerModel(
-                    memberId = mId,
-                    name = name,
-                    monthName = month ?: "Month 8 (August 2026)",
-                    prizeAmount = prize ?: "₹12,000",
-                    dateAnnounced = date ?: "13-08-2026",
-                    remarks = remarks ?: "Committee Lucky Draw Winner"
-                )
-                _thisMonthWinner.value = currentWinner
-                if (winnerList.none { it.memberId == mId && it.monthName == currentWinner.monthName }) {
-                    winnerList.add(0, currentWinner)
-                }
-                _allWinners.value = winnerList
-            } else {
-                // Do not fabricate a winner when the sheet or saved records are empty.
-                _thisMonthWinner.value = null
-                _allWinners.value = emptyList()
-            }
-        } catch (e: Exception) {
-            Log.e("QuantumViewModel", "Error loading saved winners", e)
-        }
+        // Winners are loaded from the authenticated Google Sheet after admin sign-in.
+        _thisMonthWinner.value = null
+        _allWinners.value = emptyList()
     }
 
     private fun persistWinners(winners: List<WinnerModel>, activeWinner: WinnerModel?) {
-        val currentActive = activeWinner ?: winners.firstOrNull()
-        val jsonArray = org.json.JSONArray()
-        winners.forEach { w ->
-            val obj = org.json.JSONObject()
-            obj.put("memberId", w.memberId)
-            obj.put("name", w.name)
-            obj.put("monthName", w.monthName)
-            obj.put("prizeAmount", w.prizeAmount)
-            obj.put("dateAnnounced", w.dateAnnounced)
-            obj.put("remarks", w.remarks)
-            jsonArray.put(obj)
-        }
-
-        val prefs = getApplication<Application>().getSharedPreferences("winner_prefs", android.content.Context.MODE_PRIVATE)
-        val editor = prefs.edit()
-        if (currentActive != null) {
-            editor.putString("winner_member_id", currentActive.memberId)
-            editor.putString("winner_name", currentActive.name)
-            editor.putString("winner_month", currentActive.monthName)
-            editor.putString("winner_prize", currentActive.prizeAmount)
-            editor.putString("winner_date", currentActive.dateAnnounced)
-            editor.putString("winner_remarks", currentActive.remarks)
-        }
-        editor.putString("all_winners_json", jsonArray.toString())
-        editor.commit()
-
-        _thisMonthWinner.value = currentActive
+        // In-memory display cache only. The Google Sheet is the canonical winner ledger.
+        _thisMonthWinner.value = activeWinner ?: winners.firstOrNull()
         _allWinners.value = winners
     }
 
