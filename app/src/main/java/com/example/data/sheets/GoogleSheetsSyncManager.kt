@@ -303,6 +303,42 @@ class GoogleSheetsSyncManager {
         }
     }
 
+    suspend fun deleteSheetRecord(
+        webAppUrl: String,
+        adminSessionToken: String,
+        recordType: String,
+        recordId: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        if (adminSessionToken.isBlank()) return@withContext Result.failure(Exception("Administrator session expired. Please sign in again."))
+        if (recordType.isBlank() || recordId.isBlank()) return@withContext Result.failure(Exception("Record type and ID are required."))
+        try {
+            val payload = JSONObject().apply {
+                put("action", "DELETE_RECORD")
+                put("sessionToken", adminSessionToken)
+                put("recordType", recordType)
+                put("recordId", recordId)
+            }
+            val request = Request.Builder().url(webAppUrl.trim())
+                .header("Accept", "application/json")
+                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful || body.isBlank() || body.contains("<html", ignoreCase = true)) {
+                    return@withContext Result.failure(Exception("Sheet deletion service unavailable (HTTP ${response.code})."))
+                }
+                val json = JSONObject(body)
+                if (json.optString("status") != "SUCCESS") {
+                    return@withContext Result.failure(Exception(json.optString("message", "Sheet deletion failed.")))
+                }
+                Result.success(json.optString("message", "Record deleted from Google Sheet."))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Sheet record deletion failed", e)
+            Result.failure(e)
+        }
+    }
+
     suspend fun deleteMember(
         webAppUrl: String,
         adminSessionToken: String,
