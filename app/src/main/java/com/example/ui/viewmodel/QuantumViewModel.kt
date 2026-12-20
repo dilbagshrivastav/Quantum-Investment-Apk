@@ -23,6 +23,16 @@ data class WinnerModel(
     val remarks: String = "Committee Lucky Draw Winner"
 )
 
+data class SchemeModel(
+    val schemeId: String = "",
+    val name: String,
+    val monthlyAmount: Double,
+    val durationMonths: Int,
+    val expectedReturn: Double = 0.0,
+    val description: String = "",
+    val status: String = "Active"
+)
+
 data class AnnouncementModel(
     val id: String = java.util.UUID.randomUUID().toString(),
     val title: String,
@@ -74,6 +84,9 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     private val _allWinners = MutableStateFlow<List<WinnerModel>>(emptyList())
     val allWinners: StateFlow<List<WinnerModel>> = _allWinners.asStateFlow()
+
+    private val _schemes = MutableStateFlow<List<SchemeModel>>(emptyList())
+    val schemes: StateFlow<List<SchemeModel>> = _schemes.asStateFlow()
 
     // Announcement Management State
     private val _announcements = MutableStateFlow<List<AnnouncementModel>>(emptyList())
@@ -208,22 +221,54 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         prizeAmount: String,
         remarks: String = "Committee Lucky Draw Winner"
     ) {
-        val dateToday = java.text.SimpleDateFormat("dd-MM-yyyy", java.util.Locale.getDefault()).format(java.util.Date())
-        val newWinner = WinnerModel(
-            memberId = memberId.trim(),
-            name = name.trim(),
-            monthName = monthName.trim(),
-            prizeAmount = prizeAmount.trim(),
-            dateAnnounced = dateToday,
-            remarks = remarks.trim()
-        )
+        viewModelScope.launch {
+            val today = java.text.SimpleDateFormat("dd-MM-yyyy", java.util.Locale.getDefault()).format(java.util.Date())
+            val winner = WinnerModel(
+                memberId = memberId.trim(), name = name.trim(), monthName = monthName.trim(),
+                prizeAmount = prizeAmount.trim(), dateAnnounced = today, remarks = remarks.trim()
+            )
+            val result = saveWinnerToSheet(winner, true)
+            if (result.isFailure) {
+                _syncMessage.value = result.exceptionOrNull()?.message ?: "Winner could not be saved to Google Sheet."
+                return@launch
+            }
+            val updated = listOf(winner) + _allWinners.value.filterNot { it.monthName.equals(winner.monthName, true) }
+            persistWinners(updated, winner)
+            addAuditLog("Declared Winner " + winner.name + " (" + winner.memberId + ") for " + winner.monthName, "Winners")
+            _syncMessage.value = "Winner saved to Google Sheet."
+        }
+    }
 
-        val currentList = _allWinners.value.filterNot { it.monthName.equals(newWinner.monthName, ignoreCase = true) }
-        val updatedList = listOf(newWinner) + currentList
+    private suspend fun saveWinnerToSheet(winner: WinnerModel, setActive: Boolean): Result<String> {
+        val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+        val token = prefs.getString("admin_session_token", "").orEmpty()
+        val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+        return syncManager.saveWinnerRecord(url, token, winner, setActive)
+    }
 
-        persistWinners(updatedList, newWinner)
-        addAuditLog("Declared Winner ${newWinner.name} (${newWinner.memberId}) for ${newWinner.monthName} (${newWinner.prizeAmount})", "Winners")
-        triggerGoogleSheetsSync()
+    fun saveScheme(scheme: SchemeModel, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        viewModelScope.launch {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val payload = org.json.JSONObject().apply {
+                put("schemeId", scheme.schemeId)
+                put("name", scheme.name.trim())
+                put("monthlyAmount", scheme.monthlyAmount)
+                put("durationMonths", scheme.durationMonths)
+                put("expectedReturn", scheme.expectedReturn)
+                put("description", scheme.description.trim())
+                put("status", scheme.status)
+            }
+            val result = syncManager.saveSchemeRecord(url, token, payload)
+            if (result.isSuccess) {
+                syncFromGoogleSheet { ok, message -> onResult(ok, message) }
+            } else {
+                val message = result.exceptionOrNull()?.message ?: "Scheme save failed."
+                _syncMessage.value = message
+                onResult(false, message)
+            }
+        }
     }
 
     fun updateWinnerEntry(
