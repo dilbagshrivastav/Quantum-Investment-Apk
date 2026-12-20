@@ -884,18 +884,18 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     fun logout() {
         firebaseAuthManager.signOut()
-        viewModelScope.launch {
-            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
-            val token = prefs.getString("admin_session_token", "").orEmpty()
-            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
-            if (token.isNotBlank() && url.isNotBlank()) {
-                runCatching { syncManager.logoutAdmin(url, token) }
+        val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+        val token = prefs.getString("admin_session_token", "").orEmpty()
+        prefs.edit().remove("admin_session_token").remove("admin_password").commit()
+        _currentUser.value = null
+        _isAdminLoggedIn.value = false
+        _adminSelectedMemberId.value = null
+        _loginError.value = null
+        if (token.isNotBlank()) {
+            viewModelScope.launch {
+                val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+                if (url.isNotBlank()) runCatching { syncManager.logoutAdmin(url, token) }
             }
-            prefs.edit().remove("admin_session_token").remove("admin_password").commit()
-            _currentUser.value = null
-            _isAdminLoggedIn.value = false
-            _adminSelectedMemberId.value = null
-            _loginError.value = null
         }
     }
 
