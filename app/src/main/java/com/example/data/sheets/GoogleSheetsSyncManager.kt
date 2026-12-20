@@ -195,7 +195,8 @@ class GoogleSheetsSyncManager {
     }
 
     suspend fun fetchDataFromSheet(
-        webAppUrl: String
+        webAppUrl: String,
+        adminSessionToken: String = ""
     ): Result<JSONObject> = withContext(Dispatchers.IO) {
         val urlValidation = validateWebAppUrl(webAppUrl)
         if (urlValidation != null) {
@@ -205,7 +206,8 @@ class GoogleSheetsSyncManager {
         try {
             val cleanUrl = webAppUrl.trim().trim('"', '\'', '`', ' ')
             val baseUrl = cleanUrl.trimEnd('?', '&')
-            val fullUrl = if (baseUrl.contains("?")) "$baseUrl&action=getAllData" else "$baseUrl?action=getAllData"
+            val tokenParam = java.net.URLEncoder.encode(adminSessionToken, "UTF-8")
+            val fullUrl = if (baseUrl.contains("?")) "$baseUrl&action=getAllData&token=$tokenParam" else "$baseUrl?action=getAllData&token=$tokenParam"
 
             val getRequest = Request.Builder()
                 .url(fullUrl)
@@ -301,6 +303,70 @@ class GoogleSheetsSyncManager {
         }
     }
 
+    suspend fun authenticateAdmin(webAppUrl: String, username: String, password: String): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val urlValidation = validateWebAppUrl(webAppUrl)
+        if (urlValidation != null) return@withContext Result.failure(Exception(urlValidation))
+        if (username.isBlank() || password.isBlank()) return@withContext Result.failure(Exception("Admin username and password are required."))
+        try {
+            val payload = JSONObject().apply {
+                put("action", "AUTH_ADMIN")
+                put("username", username.trim())
+                put("password", password)
+            }
+            val request = Request.Builder().url(webAppUrl.trim())
+                .header("Accept", "application/json")
+                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful || body.isBlank() || body.contains("<html", ignoreCase = true)) {
+                    return@withContext Result.failure(Exception("Admin login service unavailable (HTTP ${response.code})."))
+                }
+                val json = JSONObject(body)
+                if (json.optString("status") != "SUCCESS" || json.optString("sessionToken").isBlank()) {
+                    return@withContext Result.failure(Exception(json.optString("message", "Admin login failed.")))
+                }
+                Result.success(json)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Server-side admin authentication failed", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateAdminCredentials(
+        webAppUrl: String,
+        sessionToken: String,
+        username: String,
+        password: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        if (sessionToken.isBlank()) return@withContext Result.failure(Exception("Admin session expired. Please sign in again."))
+        if (username.trim().length < 3 || password.length < 10) {
+            return@withContext Result.failure(Exception("Admin username must be 3+ characters and password must be 10+ characters."))
+        }
+        try {
+            val payload = JSONObject().apply {
+                put("action", "UPDATE_ADMIN_CREDENTIALS")
+                put("sessionToken", sessionToken)
+                put("username", username.trim())
+                put("password", password)
+            }
+            val request = Request.Builder().url(webAppUrl.trim())
+                .header("Accept", "application/json")
+                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful || body.isBlank()) return@withContext Result.failure(Exception("Could not update admin credentials."))
+                val json = JSONObject(body)
+                if (json.optString("status") != "SUCCESS") return@withContext Result.failure(Exception(json.optString("message", "Update failed.")))
+                Result.success(json.optString("message", "Admin credentials updated."))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun authenticateMember(webAppUrl: String, identifier: String, pin: String): Result<JSONObject> = withContext(Dispatchers.IO) {
         val urlValidation = validateWebAppUrl(webAppUrl)
         if (urlValidation != null) return@withContext Result.failure(Exception(urlValidation))
@@ -359,7 +425,8 @@ class GoogleSheetsSyncManager {
         winners: List<com.example.ui.viewmodel.WinnerModel> = emptyList(),
         announcements: List<com.example.ui.viewmodel.AnnouncementModel> = emptyList(),
         assets: List<com.example.data.db.AssetEntity> = emptyList(),
-        sipTransactions: List<com.example.data.db.SipTransactionEntity> = emptyList()
+        sipTransactions: List<com.example.data.db.SipTransactionEntity> = emptyList(),
+        adminSessionToken: String = ""
     ): SyncResult = withContext(Dispatchers.IO) {
         val urlValidation = validateWebAppUrl(webAppUrl)
         if (urlValidation != null) {
@@ -384,6 +451,7 @@ class GoogleSheetsSyncManager {
             val payload = JSONObject().apply {
                 put("action", "SYNC_ALL")
                 put("app", "Quantum Investment")
+                put("sessionToken", adminSessionToken)
                 
                 val assetsArray = org.json.JSONArray()
                 assets.forEach { a -> 
