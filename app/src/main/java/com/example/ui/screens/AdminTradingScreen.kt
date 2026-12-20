@@ -47,7 +47,7 @@ fun AdminTradingScreen(
                     Text(if (hi) "नया ट्रेड रिकॉर्ड" else "Record a trade", style = MaterialTheme.typography.titleLarge)
                     OutlinedTextField(clientId, { clientId = it }, Modifier.fillMaxWidth(), label = { Text(if (hi) "क्लाइंट ID" else "Client ID") }, singleLine = true)
                     OutlinedTextField(clientName, { clientName = it }, Modifier.fillMaxWidth(), label = { Text(if (hi) "क्लाइंट का नाम" else "Client name") }, singleLine = true)
-                    OutlinedTextField(memberId, { memberId = it }, Modifier.fillMaxWidth(), label = { Text(if (hi) "क्लाइंट का Member ID (यदि है)" else "Client Member ID (if applicable)") }, singleLine = true)
+                    OutlinedTextField(memberId, { memberId = it }, Modifier.fillMaxWidth(), label = { Text(if (hi) "क्लाइंट का Member ID" else "Client Member ID (required)") }, singleLine = true)
                     OutlinedTextField(referralId, { referralId = it }, Modifier.fillMaxWidth(), label = { Text(if (hi) "रेफर करने वाले का Member ID" else "Referrer Member ID") }, singleLine = true)
                     OutlinedTextField(gross, { gross = it.filter { c -> c.isDigit() || c == '.' } }, Modifier.fillMaxWidth(), label = { Text(if (hi) "ग्रॉस प्रॉफिट (₹)" else "Gross profit (₹)") }, singleLine = true)
                     OutlinedTextField(charges, { charges = it.filter { c -> c.isDigit() || c == '.' } }, Modifier.fillMaxWidth(), label = { Text(if (hi) "ट्रेडिंग चार्ज (₹)" else "Trading charges (₹)") }, singleLine = true)
@@ -66,7 +66,7 @@ fun AdminTradingScreen(
                     )
                     if (message != null) Text(message!!, color = MaterialTheme.colorScheme.primary)
                     Button(
-                        enabled = !saving && clientId.isNotBlank() && clientName.isNotBlank() && grossValue >= 0 && chargeValue in 0.0..grossValue,
+                        enabled = !saving && clientId.isNotBlank() && clientName.isNotBlank() && memberId.isNotBlank() && grossValue >= 0 && chargeValue in 0.0..grossValue,
                         onClick = {
                             saving = true
                             message = null
