@@ -640,10 +640,10 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     fun loginAdmin(usernameInput: String, passwordInput: String) {
         viewModelScope.launch {
-            val user = usernameInput.trim()
+            val user = usernameInput.trim().ifBlank { "admin" }
             val pass = passwordInput
-            if (user.isBlank() || pass.isBlank()) {
-                _loginError.value = if (_language.value == "hi") "कृपया एडमिन यूजरनेम और पासवर्ड दर्ज करें" else "Please enter Admin Username and Password"
+            if (pass.isBlank()) {
+                _loginError.value = if (_language.value == "hi") "कृपया एडमिन पासवर्ड दर्ज करें" else "Please enter Admin Password"
                 return@launch
             }
             val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
