@@ -717,15 +717,15 @@ class GoogleSheetsSyncManager {
             }
             
             function authenticateAdmin(request) {
-              var username = String(request.username || "").trim();
-              var password = String(request.password || "");
-              var props = PropertiesService.getScriptProperties();
-              var savedUser = props.getProperty("QI_ADMIN_USERNAME") || "";
-              var salt = props.getProperty("QI_ADMIN_SALT") || "";
-              var savedHash = props.getProperty("QI_ADMIN_HASH") || "";
-              if (!savedUser || !salt || !savedHash) {
-                return jsonResponse({status:"ERROR", message:"Admin login is not configured. Run 'Set Admin Login' from the Quantum Investment menu in Apps Script."});
-              }
+  var username = "admin";
+  var password = String(request.password || "");
+  var props = PropertiesService.getScriptProperties();
+  var savedUser = props.getProperty("QI_ADMIN_USERNAME") || "";
+  var salt = props.getProperty("QI_ADMIN_SALT") || "";
+  var savedHash = props.getProperty("QI_ADMIN_HASH") || "";
+  if (!savedUser || !salt || !savedHash) {
+    return jsonResponse({status:"ERROR", message:"Admin login is not configured. Run 'Set Admin Login' from the Quantum Investment menu in Apps Script."});
+  }
               var cache = CacheService.getScriptCache();
               var key = "admin_login_" + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, username.toLowerCase())).substring(0, 40);
               var attempts = Number(cache.get(key) || "0");
@@ -1150,7 +1150,8 @@ class GoogleSheetsSyncManager {
                 var status = String(row[statusIdx] || "Active").trim().toLowerCase();
                 var mobileDigits = String(row[mobIdx] || "").replace(/\D/g, "");
                 var identifierDigits = identifier.replace(/\D/g, "");
-                var idMatch = identifier === memberId.toLowerCase() && memberId.toUpperCase() !== "ADMIN001";
+                var normalizeMemberId = function(value) { return String(value || "").toLowerCase().replace(/\\s+/g, "").replace(/-/g, "").replace(/^qi/, ""); };
+                var idMatch = normalizeMemberId(identifier) === normalizeMemberId(memberId) && normalizeMemberId(memberId) !== "admin001";
                 var mobileMatch = identifierDigits.length >= 10 && mobileDigits.length >= 10 &&
                   identifierDigits.slice(-10) === mobileDigits.slice(-10);
                 var nameMatch = identifier === name.toLowerCase() && name.length > 0;
