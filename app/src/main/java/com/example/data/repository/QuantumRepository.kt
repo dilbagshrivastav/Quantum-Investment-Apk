@@ -16,8 +16,6 @@ class QuantumRepository(
     private val sipTransactionDao: SipTransactionDao
 ) {
     // Members
-    suspend fun clearAllCachedMemberPins() = memberDao.clearAllCachedMemberPins()
-
     val allMembers: Flow<List<MemberEntity>> = memberDao.getAllMembers()
     val totalMembersCount: Flow<Int> = memberDao.getTotalMembersCount()
 
