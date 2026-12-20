@@ -563,6 +563,11 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
             try {
                 parseAndApplySheetData(response)
                 val memberId = response.optJSONArray("members")?.optJSONObject(0)?.optString("memberId").orEmpty()
+                if (memberId.isBlank()) {
+                    _loginError.value = "Authenticated member ID was missing."
+                    return@launch
+                }
+                repository.retainOnlyMemberData(memberId)
                 val authenticatedMember = repository.getMemberDirect(memberId)
                 if (authenticatedMember == null || memberId.isBlank()) {
                     _loginError.value = "Authenticated member record could not be loaded."
