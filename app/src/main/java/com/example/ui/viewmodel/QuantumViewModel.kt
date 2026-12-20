@@ -270,16 +270,20 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun deleteWinnerEntry(monthName: String) {
-        val currentList = _allWinners.value.filterNot { it.monthName.equals(monthName, ignoreCase = true) }
-        val newActive = if (_thisMonthWinner.value?.monthName.equals(monthName, ignoreCase = true)) {
-            currentList.firstOrNull()
-        } else {
-            _thisMonthWinner.value
+        viewModelScope.launch {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val server = syncManager.deleteSheetRecord(url, token, "WINNER", monthName)
+            if (server.isFailure) {
+                _syncMessage.value = server.exceptionOrNull()?.message ?: "Winner deletion failed."
+                return@launch
+            }
+            val currentList = _allWinners.value.filterNot { it.monthName.equals(monthName, ignoreCase = true) }
+            val newActive = if (_thisMonthWinner.value?.monthName.equals(monthName, ignoreCase = true)) currentList.firstOrNull() else _thisMonthWinner.value
+            persistWinners(currentList, newActive)
+            addAuditLog("Deleted Winner Entry for $monthName", "Winners")
         }
-
-        persistWinners(currentList, newActive)
-        addAuditLog("Deleted Winner Entry for $monthName", "Winners")
-        triggerGoogleSheetsSync()
     }
 
     fun setActiveWinner(winner: WinnerModel) {
@@ -388,11 +392,20 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun deleteAnnouncement(id: String) {
-        val updated = _announcements.value.filterNot { it.id == id }
-        val newActive = updated.firstOrNull { it.isActive }
-        persistAnnouncements(updated, newActive)
-        addAuditLog("Deleted Announcement ID: $id", "Announcements")
-        triggerGoogleSheetsSync()
+        viewModelScope.launch {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val server = syncManager.deleteSheetRecord(url, token, "ANNOUNCEMENT", id)
+            if (server.isFailure) {
+                _syncMessage.value = server.exceptionOrNull()?.message ?: "Announcement deletion failed."
+                return@launch
+            }
+            val updated = _announcements.value.filterNot { it.id == id }
+            val newActive = updated.firstOrNull { it.isActive }
+            persistAnnouncements(updated, newActive)
+            addAuditLog("Deleted Announcement ID: $id", "Announcements")
+        }
     }
 
     fun setActiveAnnouncement(ann: AnnouncementModel) {
@@ -848,11 +861,21 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             try {
                 val plan = repository.getPlanById(planId).firstOrNull()
-                val memberId = plan?.memberId ?: ""
+                if (plan == null) {
+                    onResult(false, "Plan not found.")
+                    return@launch
+                }
+                val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+                val token = prefs.getString("admin_session_token", "").orEmpty()
+                val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+                val server = syncManager.deleteSheetRecord(url, token, "PLAN", planId.toString())
+                if (server.isFailure) {
+                    onResult(false, server.exceptionOrNull()?.message ?: "Google Sheet plan deletion failed.")
+                    return@launch
+                }
                 repository.deletePlan(planId)
-                addAuditLog("Admin deleted Plan #$planId for Member $memberId", "Plan Management")
-                triggerGoogleSheetsSync()
-                onResult(true, if (_language.value == "hi") "प्लान #$planId सफलतापूर्वक हटा दिया गया!" else "Plan #$planId deleted successfully!")
+                addAuditLog("Admin deleted Plan #$planId for Member ${plan.memberId}", "Plan Management")
+                onResult(true, "Plan #$planId and its payments were deleted from Google Sheet.")
             } catch (e: Exception) {
                 onResult(false, e.localizedMessage ?: "Failed to delete plan.")
             }
@@ -1641,9 +1664,16 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     fun deleteAsset(assetId: String, assetName: String = "") {
         viewModelScope.launch(Dispatchers.IO) {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val server = syncManager.deleteSheetRecord(url, token, "ASSET", assetId)
+            if (server.isFailure) {
+                _syncMessage.value = server.exceptionOrNull()?.message ?: "Asset deletion failed."
+                return@launch
+            }
             repository.deleteAsset(assetId)
             addAuditLog("Deleted asset $assetName ($assetId)", "Financial")
-            triggerGoogleSheetsSync()
         }
     }
 
@@ -1683,12 +1713,18 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     fun deleteSipTransaction(transactionId: String) {
         viewModelScope.launch(Dispatchers.IO) {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val server = syncManager.deleteSheetRecord(url, token, "SIP", transactionId)
+            if (server.isFailure) {
+                _syncMessage.value = server.exceptionOrNull()?.message ?: "SIP deletion failed."
+                return@launch
+            }
             repository.deleteSipTransaction(transactionId)
             addAuditLog("Deleted SIP Txn $transactionId", "Financial")
-            triggerGoogleSheetsSync()
         }
     }
-
 
     fun recordRepayment(
         memberId: String,
