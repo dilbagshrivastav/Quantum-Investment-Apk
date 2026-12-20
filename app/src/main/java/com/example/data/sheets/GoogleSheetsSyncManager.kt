@@ -311,20 +311,24 @@ class GoogleSheetsSyncManager {
         val urlValidation = validateWebAppUrl(webAppUrl)
         if (urlValidation != null) return@withContext Result.failure(Exception(urlValidation))
         try {
-            val encodedIdentifier = URLEncoder.encode(identifier.trim(), "UTF-8")
-            val encodedPin = URLEncoder.encode(pin, "UTF-8")
-            val fullUrl = "${webAppUrl.trim()}?action=authenticateMember&identifier=$encodedIdentifier&pin=$encodedPin"
+            val payload = JSONObject().apply {
+                put("action", "authenticateMember")
+                put("identifier", identifier.trim())
+                put("pin", pin)
+            }
+            val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
             val request = Request.Builder()
-                .url(fullUrl)
+                .url(webAppUrl.trim())
                 .header("Accept", "application/json")
-                .get()
+                .post(body)
                 .build()
             val response = client.newCall(request).execute()
-            val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful || body.isBlank() || body.contains("<html", ignoreCase = true)) {
+            val responseBody = response.body?.string().orEmpty()
+            if (!response.isSuccessful || responseBody.isBlank() ||
+                responseBody.contains("<html", ignoreCase = true)) {
                 return@withContext Result.failure(Exception("Unable to authenticate with Google Sheet (HTTP ${response.code})."))
             }
-            val json = JSONObject(body)
+            val json = JSONObject(responseBody)
             if (json.optString("status") != "SUCCESS" || !json.optBoolean("authenticated", false)) {
                 return@withContext Result.failure(Exception(json.optString("message", "Invalid Member ID or PIN.")))
             }
