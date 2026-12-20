@@ -1279,8 +1279,8 @@ class GoogleSheetsSyncManager {
               var charges = Number(t.tradingCharges || 0);
               var date = String(t.tradeDate || new Date().toLocaleDateString("en-GB"));
               var remarks = String(t.remarks || "").trim();
-              if (!clientId || !clientName || !isFinite(gross) || gross < 0 || !isFinite(charges) || charges < 0 || charges > gross) {
-                return jsonResponse({status:"ERROR", message:"Enter client ID/name and valid gross profit and charges. Charges cannot exceed gross profit."});
+              if (!clientId || !clientName || !memberId || !isFinite(gross) || gross < 0 || !isFinite(charges) || charges < 0 || charges > gross) {
+                return jsonResponse({status:"ERROR", message:"Enter client ID, client name, a valid Sheet Member ID, and valid gross profit and charges. Charges cannot exceed gross profit."});
               }
               var ss = SpreadsheetApp.getActiveSpreadsheet();
               ensureAll7SheetsExist(ss);
@@ -1297,6 +1297,11 @@ class GoogleSheetsSyncManager {
               var headers = memberRows[0] || [];
               var idIdx = findHeaderIndex(headers, ["memberid", "id", "memberno"], 0);
               var sponsorIdx = findHeaderIndex(headers, ["sponsorid", "referralid", "sponsor", "referral"], 3);
+              var clientMemberExists = false;
+              for (var cm = 1; cm < memberRows.length; cm++) {
+                if (String(memberRows[cm][idIdx] || "").trim().toLowerCase() === memberId.toLowerCase()) { clientMemberExists = true; break; }
+              }
+              if (!clientMemberExists) return jsonResponse({status:"ERROR", message:"Client Member ID was not found in the Members sheet."});
               for (var level = 1; level <= 3 && currentId; level++) {
                 var found = null;
                 for (var mi = 1; mi < memberRows.length; mi++) {
