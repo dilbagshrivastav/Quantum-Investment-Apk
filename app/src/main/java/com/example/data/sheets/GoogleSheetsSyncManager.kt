@@ -594,13 +594,13 @@ class GoogleSheetsSyncManager {
               try {
                 var ss = SpreadsheetApp.getActiveSpreadsheet();
                 ensureAll7SheetsExist(ss);
-
+            
                 if (e && e.parameter && e.parameter.data) {
-                  return processSyncData(ss, e.parameter.data);
+                  return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Authenticated administrator session required."});
                 }
-
+            
                 var action = e && e.parameter ? e.parameter.action : "";
-
+            
                 if (action === "initAllSheets") {
                   ensureAll7SheetsExist(ss);
                   return ContentService.createTextOutput(JSON.stringify({
@@ -608,222 +608,165 @@ class GoogleSheetsSyncManager {
                     message: "All 7 sheets created and verified successfully in Google Spreadsheet!"
                   })).setMimeType(ContentService.MimeType.JSON);
                 }
-
-                // By default for all GET requests or ?action=getAllData, return the complete 7-sheet data payload
-                return getAllDataOutput(ss);
-              } catch(err) {
-                return ContentService.createTextOutput(JSON.stringify({status: "ERROR", message: err.toString()}))
-                  .setMimeType(ContentService.MimeType.JSON);
-              }
-            }
-
-            function getAllDataOutput(ss) {
-              ensureAll7SheetsExist(ss);
-
-              var mSheet = ss.getSheetByName("Members");
-              var mData = mSheet ? mSheet.getDataRange().getValues() : [];
-              var mList = [];
-
-              if (mData.length > 1) {
-                var mHeaders = mData[0];
-                var idIdx = findHeaderIndex(mHeaders, ["memberid", "id", "memberno", "sno", "serial", "सदस्यid", "सदस्यकोड", "क्र"], 0);
-                var nameIdx = findHeaderIndex(mHeaders, ["name", "membername", "customername", "नाम", "सदस्यनाम"], 1);
-                var mobIdx = findHeaderIndex(mHeaders, ["mobile", "phone", "contact", "mobileno", "फोन", "मोबाइल"], 2);
-                var spIdx = findHeaderIndex(mHeaders, ["sponsorid", "referralid", "sponsor", "referral", "refral", "स्पॉन्सर", "रेफरल"], 3);
-                var dateIdx = findHeaderIndex(mHeaders, ["joiningdate", "date", "दिनांक", "तारीख"], 4);
-                var pinIdx = findHeaderIndex(mHeaders, ["passwordpin", "password", "pin", "पासवर्ड", "पिन"], 5);
-                var statIdx = findHeaderIndex(mHeaders, ["status", "स्थिति"], 6);
-                var photoIdx = findHeaderIndex(mHeaders, ["photo", "photouri", "profilepic", "image", "avatar", "फोटो", "पिक"], 7);
-
-                for (var i = 1; i < mData.length; i++) {
-                  var row = mData[i];
-                  var mId = String(row[idIdx] !== undefined ? row[idIdx] : "").trim();
-                  if (mId) {
-                    mList.push({
-                      memberId: mId,
-                      name: String(row[nameIdx] !== undefined ? row[nameIdx] : "").trim(),
-                      mobile: String(row[mobIdx] !== undefined ? row[mobIdx] : "").trim(),
-                      sponsorId: String(row[spIdx] !== undefined ? row[spIdx] : "").trim(),
-                      joiningDate: String(row[dateIdx] !== undefined ? row[dateIdx] : "").trim(),
-                      passwordPin: String(row[pinIdx] !== undefined ? row[pinIdx] : "12345").trim(),
-                      status: String(row[statIdx] !== undefined ? row[statIdx] : "Active").trim(),
-                      photoUri: String(row[photoIdx] !== undefined ? row[photoIdx] : "").trim()
-                    });
-                  }
-                }
-              }
-              
-              var pSheet = ss.getSheetByName("Plans");
-              var pData = pSheet ? pSheet.getDataRange().getValues() : [];
-              var pList = [];
-              if (pData.length > 1) {
-                for (var j = 1; j < pData.length; j++) {
-                  if (pData[j][0] || pData[j][1]) {
-                    pList.push({
-                      planId: pData[j][0], memberId: pData[j][1], planNumber: pData[j][2] || 1, monthlyAmount: pData[j][3] || 500, durationMonths: pData[j][4] || 24, startDate: pData[j][5], expectedCompletionDate: pData[j][6], status: pData[j][7] || "Active"
-                    });
-                  }
-                }
-              }
-
-              var paySheet = ss.getSheetByName("Payments");
-              var payData = paySheet ? paySheet.getDataRange().getValues() : [];
-              var payList = [];
-              if (payData.length > 1) {
-                for (var k = 1; k < payData.length; k++) {
-                  if (payData[k][0] || payData[k][2]) {
-                    payList.push({
-                      installmentId: payData[k][0], planId: payData[k][1] || 1, memberId: payData[k][2], monthNumber: payData[k][3] || 1, dueDate: payData[k][4] || "", amount: payData[k][5] || 500, status: payData[k][6] || "Pending", paymentDate: payData[k][7] || "", transactionNumber: payData[k][8] || "", remarks: payData[k][9] || ""
-                    });
-                  }
-                }
-              }
-
-              var wSheet = ss.getSheetByName("Winners");
-              var wData = wSheet ? wSheet.getDataRange().getValues() : [];
-              var wList = [];
-              if (wData.length > 1) {
-                for (var w = 1; w < wData.length; w++) {
-                  if (wData[w][0] || wData[w][1]) {
-                    wList.push({
-                      memberId: String(wData[w][0] || "").trim(),
-                      name: String(wData[w][1] || "").trim(),
-                      monthName: String(wData[w][2] || "").trim(),
-                      prizeAmount: String(wData[w][3] || "").trim(),
-                      dateAnnounced: String(wData[w][4] || "").trim(),
-                      remarks: String(wData[w][5] || "").trim(),
-                      isActive: String(wData[w][6]).toLowerCase() !== "false"
-                    });
-                  }
-                }
-              }
-
-              var aSheet = ss.getSheetByName("Announcements");
-              var aData = aSheet ? aSheet.getDataRange().getValues() : [];
-              var aList = [];
-              if (aData.length > 1) {
-                for (var a = 1; a < aData.length; a++) {
-                  if (aData[a][0] || aData[a][1] || aData[a][2]) {
-                    aList.push({
-                      id: String(aData[a][0] || "ANN_" + a).trim(),
-                      title: String(aData[a][1] || "").trim(),
-                      message: String(aData[a][2] || "").trim(),
-                      datePosted: String(aData[a][3] || "").trim(),
-                      category: String(aData[a][4] || "Notice").trim(),
-                      isActive: String(aData[a][5]).toLowerCase() !== "false",
-                      mustAcknowledgeOnLogin: String(aData[a][6]).toLowerCase() !== "false",
-                      author: String(aData[a][7] || "Qurratulain Committee").trim()
-                    });
-                  }
-                }
-              }
-
-              var astSheet = ss.getSheetByName("Assets");
-              var astData = astSheet ? astSheet.getDataRange().getValues() : [];
-              var astFormulas = astSheet ? astSheet.getDataRange().getFormulas() : [];
-              var astList = [];
-              if (astData.length > 1) {
-                for (var ast = 1; ast < astData.length; ast++) {
-                  if (astData[ast][0] || astData[ast][1]) {
-                    var evalFinanceVal = Number(astData[ast][4]); var valPrice = (evalFinanceVal && evalFinanceVal > 0) ? evalFinanceVal : (Number(astData[ast][3]) || 0.0);
-                    var formulaCol = (astFormulas[ast] && astFormulas[ast][4]) ? String(astFormulas[ast][4]) : String(astData[ast][4] || "").trim();
-                    var priceFormula = (astFormulas[ast] && astFormulas[ast][3]) ? String(astFormulas[ast][3]) : "";
-                    var finalFormula = formulaCol || priceFormula;
-                    
-                    astList.push({
-                      assetId: String(astData[ast][0] || "").trim(),
-                      assetName: String(astData[ast][1] || "").trim(),
-                      category: String(astData[ast][2] || "").trim(),
-                      livePrice: valPrice,
-                      googleFinanceFormula: finalFormula,
-                      tickerSymbol: String(astData[ast][5] || "").trim(),
-                      lastUpdated: String(astData[ast][6] || "").trim()
-                    });
-                  }
-                }
-              }
-
-              var sipSheet = ss.getSheetByName("SIP_Transactions");
-              var sipData = sipSheet ? sipSheet.getDataRange().getValues() : [];
-              var sipList = [];
-              if (sipData.length > 1) {
-                for (var sp = 1; sp < sipData.length; sp++) {
-                  if (sipData[sp][0] || sipData[sp][1]) {
-                    sipList.push({
-                      transactionId: String(sipData[sp][0] || "").trim(),
-                      memberId: String(sipData[sp][1] || "").trim(),
-                      assetId: String(sipData[sp][2] || "").trim(),
-                      type: String(sipData[sp][3] || "BUY").trim(),
-                      amount: Number(sipData[sp][4]) || 0.0,
-                      units: Number(sipData[sp][5]) || 0.0,
-                      date: String(sipData[sp][6] || "").trim(),
-                      remarks: String(sipData[sp][7] || "").trim()
-                    });
-                  }
-                }
-              }
-
-              return ContentService.createTextOutput(JSON.stringify({
-                status: "SUCCESS",
-                members: mList,
-                plans: pList,
-                payments: payList,
-                winners: wList,
-                announcements: aList,
-                assets: astList,
-                sip_transactions: sipList
-              })).setMimeType(ContentService.MimeType.JSON);
-            }
-
-            function findHeaderIndex(headers, aliases, defaultIdx) {
-              if (!headers || headers.length === 0) return defaultIdx;
-              for (var i = 0; i < headers.length; i++) {
-                var h = String(headers[i] || "").trim().toLowerCase().replace(/[^a-z0-9\u0900-\u097F]/g, "");
-                for (var a = 0; a < aliases.length; a++) {
-                  var alias = aliases[a].toLowerCase().replace(/[^a-z0-9\u0900-\u097F]/g, "");
-                  if (h === alias || h.indexOf(alias) !== -1 || alias.indexOf(h) !== -1) {
-                    return i;
-                  }
-                }
-              }
-              return defaultIdx < headers.length ? defaultIdx : 0;
-            }
-
-            function doPost(e) {
-              var lock = LockService.getScriptLock();
-              lock.waitLock(30000);
-              try {
-                var rawContent = "";
-                if (e && e.postData && e.postData.contents) {
-                  rawContent = e.postData.contents;
-                } else if (e && e.parameter && e.parameter.data) {
-                  rawContent = e.parameter.data;
-                }
-
-                if (!rawContent) {
-                  return ContentService.createTextOutput(JSON.stringify({
+            
+                if (action === "getAllData" || action === "getPayments" || action === "getData") {
+                  return jsonResponse({
                     status: "ERROR",
-                    message: "No POST body or data parameter received."
-                  })).setMimeType(ContentService.MimeType.JSON);
+                    code: "AUTH_REQUIRED",
+                    message: "Please sign in to access member records."
+                  });
                 }
-
-                var ss = SpreadsheetApp.getActiveSpreadsheet();
-
-                // Check if POST was asking for getAllData
-                try {
-                  var parsed = JSON.parse(rawContent);
-                  if (parsed && (parsed.action === "getAllData" || parsed.action === "FETCH_ALL" || parsed.action === "GET_ALL_DATA")) {
-                    return getAllDataOutput(ss);
-                  }
-                } catch(ign) {}
-
-                return processSyncData(ss, rawContent);
-              } catch(err) {
-                return ContentService.createTextOutput(JSON.stringify({status: "ERROR", message: err.toString()}))
-                  .setMimeType(ContentService.MimeType.JSON);
-              } finally {
-                lock.releaseLock();
+            
+                return ContentService.createTextOutput(JSON.stringify({
+                  status: "SUCCESS",
+                  message: "Google Apps Script Backend Active and Ready!"
+                })).setMimeType(ContentService.MimeType.JSON);
+            
+              } catch (err) {
+                return ContentService.createTextOutput(JSON.stringify({
+                  status: "ERROR",
+                  message: err.toString()
+                })).setMimeType(ContentService.MimeType.JSON);
               }
+            }
+            
+            function doPost(e) {
+              try {
+                var rawData = e && e.postData && e.postData.contents ? e.postData.contents : "";
+                if (!rawData && e && e.parameter && e.parameter.data) rawData = e.parameter.data;
+                if (!rawData) return jsonResponse({status:"ERROR", message:"No request payload provided."});
+            
+                var request = JSON.parse(rawData);
+                if (request.action === "AUTH_MEMBER") {
+                  return authenticateMember(request);
+                }
+            
+                // No unauthenticated write route. Admin write access must be implemented
+                // with a server-verified admin session before enabling SYNC_ALL.
+                return jsonResponse({
+                  status:"ERROR",
+                  code:"AUTH_REQUIRED",
+                  message:"This operation requires an authenticated administrator."
+                });
+              } catch (err) {
+                return jsonResponse({status:"ERROR", message:String(err)});
+              }
+            }
+            
+            function jsonResponse(value) {
+              return ContentService.createTextOutput(JSON.stringify(value))
+                .setMimeType(ContentService.MimeType.JSON);
+            }
+            
+            function authenticateMember(request) {
+              var identifier = String(request.identifier || "").trim().toLowerCase();
+              var pin = String(request.pin || "").trim();
+              if (!identifier || !pin) {
+                return jsonResponse({status:"ERROR", message:"Member ID and PIN are required."});
+              }
+            
+              var cache = CacheService.getScriptCache();
+              var throttleKey = "member_login_" + Utilities.base64EncodeWebSafe(
+                Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, identifier)
+              ).substring(0, 40);
+              var attempts = Number(cache.get(throttleKey) || "0");
+              if (attempts >= 5) {
+                return jsonResponse({status:"ERROR", message:"Too many attempts. Please try again after 15 minutes."});
+              }
+            
+              var ss = SpreadsheetApp.getActiveSpreadsheet();
+              ensureAll7SheetsExist(ss);
+              var sheet = ss.getSheetByName("Members");
+              var values = sheet.getDataRange().getValues();
+              if (values.length < 2) {
+                cache.put(throttleKey, String(attempts + 1), 900);
+                return jsonResponse({status:"ERROR", message:"Account not found or PIN incorrect."});
+              }
+            
+              var headers = values[0];
+              var idIdx = findHeaderIndex(headers, ["memberid", "id", "memberno", "sno", "serial", "सदस्यid", "सदस्यकोड", "क्र"], 0);
+              var nameIdx = findHeaderIndex(headers, ["name", "membername", "customername", "नाम", "सदस्यनाम"], 1);
+              var mobIdx = findHeaderIndex(headers, ["mobile", "phone", "contact", "mobileno", "फोन", "मोबाइल"], 2);
+              var pinIdx = findHeaderIndex(headers, ["passwordpin", "password", "pin", "पासवर्ड", "पिन"], 5);
+              var statusIdx = findHeaderIndex(headers, ["status", "स्थिति"], 6);
+              var photoIdx = findHeaderIndex(headers, ["photo", "photouri", "profilepic", "image", "avatar", "फोटो", "पिक"], 7);
+              var matched = null;
+            
+              for (var i = 1; i < values.length; i++) {
+                var row = values[i];
+                var memberId = String(row[idIdx] || "").trim();
+                var name = String(row[nameIdx] || "").trim();
+                var mobile = String(row[mobIdx] || "").replace(/\\s/g, "");
+                var status = String(row[statusIdx] || "Active").trim().toLowerCase();
+                var idMatch = identifier === memberId.toLowerCase();
+                var mobileMatch = identifier.replace(/\\s/g, "") === mobile;
+                var nameMatch = identifier === name.toLowerCase();
+                if ((idMatch || mobileMatch || nameMatch) &&
+                    String(row[pinIdx] || "").trim() === pin &&
+                    status !== "inactive" && status !== "blocked") {
+                  matched = {
+                    memberId: memberId,
+                    name: name,
+                    mobile: String(row[mobIdx] || "").trim(),
+                    sponsorId: String(row[findHeaderIndex(headers, ["sponsorid", "referralid", "sponsor", "referral", "refral", "स्पॉन्सर", "रेफरल"], 3)] || "").trim(),
+                    joiningDate: String(row[findHeaderIndex(headers, ["joiningdate", "date", "दिनांक", "तारीख"], 4)] || "").trim(),
+                    status: String(row[statusIdx] || "Active").trim(),
+                    photoUri: String(row[photoIdx] || "").trim()
+                  };
+                  break;
+                }
+              }
+            
+              if (!matched) {
+                cache.put(throttleKey, String(attempts + 1), 900);
+                return jsonResponse({status:"ERROR", message:"Account not found or PIN incorrect."});
+              }
+              cache.remove(throttleKey);
+            
+              // Return only the authenticated member's records. Never return the PIN.
+              var plans = [];
+              var planSheet = ss.getSheetByName("Plans");
+              var planRows = planSheet.getDataRange().getValues();
+              for (var p = 1; p < planRows.length; p++) {
+                if (String(planRows[p][1] || "").trim() === matched.memberId) {
+                  plans.push({
+                    planId: planRows[p][0], memberId: planRows[p][1], planNumber: planRows[p][2],
+                    monthlyAmount: planRows[p][3], durationMonths: planRows[p][4],
+                    startDate: planRows[p][5], expectedCompletionDate: planRows[p][6], status: planRows[p][7]
+                  });
+                }
+              }
+            
+              var planIds = {};
+              plans.forEach(function(plan) { planIds[String(plan.planId)] = true; });
+              var payments = [];
+              var paymentSheet = ss.getSheetByName("Payments");
+              var paymentRows = paymentSheet.getDataRange().getValues();
+              for (var q = 1; q < paymentRows.length; q++) {
+                var paymentMember = String(paymentRows[q][2] || "").trim();
+                var paymentPlan = String(paymentRows[q][1] || "").trim();
+                if (paymentMember === matched.memberId && planIds[paymentPlan]) {
+                  payments.push({
+                    installmentId: paymentRows[q][0], planId: paymentRows[q][1], memberId: paymentRows[q][2],
+                    monthNumber: paymentRows[q][3], dueDate: paymentRows[q][4], amount: paymentRows[q][5],
+                    status: paymentRows[q][6], paymentDate: paymentRows[q][7],
+                    transactionNumber: paymentRows[q][8], remarks: paymentRows[q][9]
+                  });
+                }
+              }
+            
+              return jsonResponse({
+                status:"SUCCESS",
+                authenticated:true,
+                members:[matched],
+                plans:plans,
+                payments:payments,
+                installments:payments,
+                winners:[],
+                announcements:[],
+                assets:[],
+                sip_transactions:[]
+              });
             }
 
             function ensureAll7SheetsExist(ss) {
