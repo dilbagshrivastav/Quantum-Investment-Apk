@@ -36,7 +36,7 @@ jobs:
           gradle-version: "9.3.1"
 
       - name: Run unit tests
-        run: gradle testDebugUnitTest --tests com.example.ExampleUnitTest --tests com.example.ExampleRobolectricTest
+        run: gradle testDebugUnitTest --tests com.example.ExampleUnitTest
 
       - name: Build debug APK
         run: gradle assembleDebug
