@@ -831,16 +831,11 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun purgeDemoMembers(onResult: (Boolean, String) -> Unit = { _, _ -> }) {
-        viewModelScope.launch {
-            try {
-                repository.purgeDemoData()
-                addAuditLog("Admin purged all demo members from database", "System Cleanup")
-                triggerGoogleSheetsSync()
-                onResult(true, if (_language.value == "hi") "सभी डेमो मेंबर्स सफलतापूर्वक हटा दिए गए!" else "All demo members purged successfully!")
-            } catch (e: Exception) {
-                onResult(false, e.localizedMessage ?: "Failed to purge demo members.")
-            }
-        }
+        // Do not delete by hard-coded IDs: those IDs may belong to real members.
+        onResult(false, if (_language.value == "hi")
+            "डेमो रिकॉर्ड अब नहीं बनाए जाते। किसी वास्तविक सदस्य को हटाने के लिए सही सदस्य रिकॉर्ड चुनें।"
+        else
+            "Automatic demo records are disabled. No hard-coded member IDs will be deleted.")
     }
 
     fun getAppsScriptCode(): String = GoogleSheetsSyncManager.SAMPLE_APPS_SCRIPT_CODE
@@ -1143,6 +1138,23 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
             try {
                 val initResult = syncManager.initializeAllSheetsOnServer(url)
+                val fetchResult = syncManager.fetchDataFromSheet(url, adminToken)
+                if (fetchResult.isFailure) {
+                    _isSyncing.value = false
+                    val message = fetchResult.exceptionOrNull()?.message ?: "Could not read the authoritative Google Sheet."
+                    _syncMessage.value = message
+                    onResult?.invoke(false, message)
+                    return@launch
+                }
+                val latestSheetData = fetchResult.getOrNull()
+                if (latestSheetData == null) {
+                    _isSyncing.value = false
+                    onResult?.invoke(false, "Google Sheet returned no data.")
+                    return@launch
+                }
+                repository.clearSheetManagedData()
+                parseAndApplySheetData(latestSheetData)
+
                 val members = repository.getAllMembersDirect()
                 val plans = repository.getAllPlansDirect()
                 val installments = repository.getAllInstallmentsDirect()
