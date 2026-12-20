@@ -640,7 +640,6 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 .remove("admin_password").commit()
             _adminUsername.value = response.optString("username", user)
             _adminPassword.value = ""
-            repository.clearSheetManagedData()
             _currentUser.value = MemberEntity(
                 memberId = "ADMIN001", name = _adminUsername.value, mobile = "",
                 joiningDate = "", passwordPin = "", isAdmin = true, status = "Active"
@@ -1077,6 +1076,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 if (fetchResult.isSuccess) {
                     val json = fetchResult.getOrNull()
                     if (json != null) {
+                        repository.clearSheetManagedData()
                         parseAndApplySheetData(json)
                     }
                 }
@@ -1208,6 +1208,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 try {
                     val json = result.getOrNull()
                     if (json != null) {
+                        if (_isAdminLoggedIn.value) repository.clearSheetManagedData()
                         val summary = parseAndApplySheetData(json)
                         val msg = if (_language.value == "hi") 
                             "✅ गूगल शीट से डेटा सफलतापूर्वक आ गया!\n($summary)" 
