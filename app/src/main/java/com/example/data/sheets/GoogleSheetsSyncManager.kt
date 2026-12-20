@@ -879,6 +879,13 @@ class GoogleSheetsSyncManager {
                 // Check if POST was asking for getAllData
                 try {
                   var parsed = JSON.parse(rawContent);
+                  if (parsed && parsed.action === "authenticateMember") {
+                    return authenticateMemberFromSheet(
+                      ss,
+                      String(parsed.identifier || "").trim(),
+                      String(parsed.pin || "")
+                    );
+                  }
                   if (parsed && (parsed.action === "getAllData" || parsed.action === "FETCH_ALL" || parsed.action === "GET_ALL_DATA")) {
                     return getAllDataOutput(ss);
                   }
