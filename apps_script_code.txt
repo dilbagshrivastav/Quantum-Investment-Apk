@@ -44,6 +44,7 @@ function doPost(e) {
     if (request.action === "CHANGE_MEMBER_PIN") return changeMemberPin(request);
     if (request.action === "UPSERT_WINNER") return upsertWinnerRecord(request);
     if (request.action === "UPSERT_SCHEME") return upsertSchemeRecord(request);
+    if (request.action === "SAVE_TRADING_TRADE") return saveTradingTrade(request);
     if (request.action === "AUTH_ADMIN") return authenticateAdmin(request);
     if (!isValidAdminSession(request.sessionToken)) {
       return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
@@ -439,7 +440,9 @@ function getAllDataForAdmin(ss) {
         announcements: aList,
         assets: astList,
         sip_transactions: sipList,
-        schemes: getSchemeList(ss)
+        schemes: getSchemeList(ss),
+        tradingTrades: getTradingTradeList(ss),
+        tradingCommissions: getTradingCommissionList(ss)
       };
 }
 
@@ -595,6 +598,93 @@ function authenticateMember(request) {
     announcements:sharedData.announcements || [],
     assets:sharedData.assets || [],
     sip_transactions:memberSipTransactions
+  });
+}
+
+function getTradingTradeList(ss) {
+  var sheet = ss.getSheetByName("Trading_Transactions");
+  var values = sheet ? sheet.getDataRange().getValues() : [];
+  var list = [];
+  for (var i = 1; i < values.length; i++) {
+    var r = values[i];
+    if (r[0]) list.push({
+      tradeId:String(r[0]), clientId:String(r[1] || ""), clientName:String(r[2] || ""),
+      memberId:String(r[3] || ""), referralMemberId:String(r[4] || ""),
+      grossProfit:Number(r[5] || 0), tradingCharges:Number(r[6] || 0), netProfit:Number(r[7] || 0),
+      clientShare:Number(r[8] || 0), managementFee:Number(r[9] || 0), referralPool:Number(r[10] || 0),
+      quantumRetainedFee:Number(r[11] || 0), tradeDate:String(r[12] || ""), remarks:String(r[13] || "")
+    });
+  }
+  return list.reverse();
+}
+
+function getTradingCommissionList(ss) {
+  var sheet = ss.getSheetByName("Trading_Commissions");
+  var values = sheet ? sheet.getDataRange().getValues() : [];
+  var list = [];
+  for (var i = 1; i < values.length; i++) {
+    var r = values[i];
+    if (r[0]) list.push({
+      commissionId:String(r[0]), tradeId:String(r[1] || ""), clientId:String(r[2] || ""),
+      referrerMemberId:String(r[3] || ""), level:Number(r[4] || 0), poolSharePercent:Number(r[5] || 0),
+      commissionAmount:Number(r[6] || 0), status:String(r[7] || "Pending"), date:String(r[8] || "")
+    });
+  }
+  return list.reverse();
+}
+
+function saveTradingTrade(request) {
+  var t = request.trade || {};
+  var clientId = String(t.clientId || "").trim();
+  var clientName = String(t.clientName || "").trim();
+  var memberId = String(t.memberId || "").trim();
+  var referralId = String(t.referralMemberId || "").trim();
+  var gross = Number(t.grossProfit);
+  var charges = Number(t.tradingCharges || 0);
+  var date = String(t.tradeDate || new Date().toLocaleDateString("en-GB"));
+  var remarks = String(t.remarks || "").trim();
+  if (!clientId || !clientName || !isFinite(gross) || gross < 0 || !isFinite(charges) || charges < 0 || charges > gross) {
+    return jsonResponse({status:"ERROR", message:"Enter client ID/name and valid gross profit and charges. Charges cannot exceed gross profit."});
+  }
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  ensureAll7SheetsExist(ss);
+  var net = gross - charges;
+  var clientShare = net * 0.80;
+  var managementFee = net * 0.20;
+  var referralPool = managementFee * 0.50;
+  var retainedFee = managementFee - referralPool;
+  var tradeId = "TRD_" + Utilities.getUuid();
+  var tradeSheet = ss.getSheetByName("Trading_Transactions");
+  tradeSheet.appendRow([tradeId, clientId, clientName, memberId, referralId, gross, charges, net, clientShare, managementFee, referralPool, retainedFee, date, remarks]);
+
+  var referralIds = [];
+  var currentId = referralId;
+  var memberSheet = ss.getSheetByName("Members");
+  var memberRows = memberSheet.getDataRange().getValues();
+  var headers = memberRows[0] || [];
+  var idIdx = findHeaderIndex(headers, ["memberid", "id", "memberno"], 0);
+  var sponsorIdx = findHeaderIndex(headers, ["sponsorid", "referralid", "sponsor", "referral"], 3);
+  for (var level = 1; level <= 3 && currentId; level++) {
+    var found = null;
+    for (var mi = 1; mi < memberRows.length; mi++) {
+      if (String(memberRows[mi][idIdx] || "").trim().toLowerCase() === currentId.toLowerCase()) {
+        found = memberRows[mi];
+        break;
+      }
+    }
+    if (!found) break;
+    referralIds.push({memberId:currentId, level:level});
+    currentId = String(found[sponsorIdx] || "").trim();
+  }
+  var rates = [50, 30, 20];
+  var commissionSheet = ss.getSheetByName("Trading_Commissions");
+  for (var ri = 0; ri < referralIds.length; ri++) {
+    var amount = referralPool * rates[ri] / 100;
+    commissionSheet.appendRow(["COM_" + Utilities.getUuid(), tradeId, clientId, referralIds[ri].memberId, referralIds[ri].level, rates[ri], amount, "Pending", date]);
+  }
+  return jsonResponse({
+    status:"SUCCESS", message:"Trading profit split and referral commissions saved to Google Sheets.",
+    trade:{tradeId:tradeId, grossProfit:gross, tradingCharges:charges, netProfit:net, clientShare:clientShare, managementFee:managementFee, referralPool:referralPool, quantumRetainedFee:retainedFee}
   });
 }
 
@@ -917,6 +1007,8 @@ function ensureAll7SheetsExist(ss) {
   getOrCreateSheet(ss, "Assets", ["Asset ID", "Asset Name", "Category", "Live Price (₹)", "GOOGLEFINANCE Formula", "Ticker Symbol", "Last Updated"], "#D0E0E3");
   getOrCreateSheet(ss, "SIP_Transactions", ["Transaction ID", "Member ID", "Asset ID", "Type", "Amount (₹)", "Units", "Date", "Remarks"], "#E6B8AF");
   getOrCreateSheet(ss, "Schemes", ["Scheme ID", "Scheme Name", "Monthly Amount", "Duration (Months)", "Expected Return (%)", "Description", "Status", "Created Date"], "#D9D2E9");
+  getOrCreateSheet(ss, "Trading_Transactions", ["Trade ID", "Client ID", "Client Name", "Member ID", "Referral Member ID", "Gross Profit", "Trading Charges", "Net Profit", "Client Share 80%", "Management Fee 20%", "Referral Pool", "Quantum Retained Fee", "Trade Date", "Remarks"], "#C9DAF8");
+  getOrCreateSheet(ss, "Trading_Commissions", ["Commission ID", "Trade ID", "Client ID", "Referrer Member ID", "Level", "Pool Share (%)", "Commission Amount", "Status", "Date"], "#D9EAD3");
 }
 
 function getOrCreateSheet(ss, name, headers, tabColor) {
