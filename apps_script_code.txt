@@ -457,10 +457,10 @@ function authenticateMember(request) {
     var row = values[i];
     var memberId = String(row[idIdx] || "").trim();
     var name = String(row[nameIdx] || "").trim();
-    var mobile = String(row[mobIdx] || "").replace(/\\s/g, "");
+    var mobile = String(row[mobIdx] || "").replace(/\s/g, "");
     var status = String(row[statusIdx] || "Active").trim().toLowerCase();
-    var mobileDigits = String(row[mobIdx] || "").replace(/\\D/g, "");
-    var identifierDigits = identifier.replace(/\\D/g, "");
+    var mobileDigits = String(row[mobIdx] || "").replace(/\D/g, "");
+    var identifierDigits = identifier.replace(/\D/g, "");
     var idMatch = identifier === memberId.toLowerCase() && memberId.toUpperCase() !== "ADMIN001";
     var mobileMatch = identifierDigits.length >= 10 && mobileDigits.length >= 10 &&
       identifierDigits.slice(-10) === mobileDigits.slice(-10);
@@ -481,7 +481,6 @@ function authenticateMember(request) {
         status: String(row[statusIdx] || "Active").trim(),
         photoUri: String(row[photoIdx] || "").trim()
       };
-      break;
     }
   }
 
