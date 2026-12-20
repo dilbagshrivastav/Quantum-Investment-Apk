@@ -235,7 +235,7 @@ fun LoginScreen(
                     OutlinedTextField(
                         value = memberIdInput,
                         onValueChange = { memberIdInput = it; onClearError() },
-                        label = { Text(if (isHindi) "सदस्य ID *" else "Member ID *") },
+                        label = { Text(if (isHindi) "सदस्य ID / मोबाइल / नाम *" else "Member ID / Mobile / Name *") },
                         leadingIcon = { Icon(Icons.Default.Badge, contentDescription = null, tint = NavyPrimary) },
                         modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Username }.testTag("member_id_input"),
                         singleLine = true,
