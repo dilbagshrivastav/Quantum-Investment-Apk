@@ -1446,7 +1446,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
             for (i in 0 until payments.length()) {
                 val pay = payments.getJSONObject(i)
                 val instId = parseToLong(pay, "installmentId", "installment_id", "id", default = (i + 1).toLong())
-                val planId = parseToLong(pay, "planId", "plan_id", default = 1L)
+                val planId = parseToLong(pay, "planId", "plan_id", default = 0L)
                 val memberId = extractString(pay, "memberId", "member_id", "memberNo")
                 
                 if (instId != 0L && memberId.isNotBlank() &&
