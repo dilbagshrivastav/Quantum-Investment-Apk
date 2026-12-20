@@ -95,13 +95,13 @@ fun AdminDashboardScreen(
     // 1. Calculate Real-Time Dashboard Statistics
     val nonAdminMembers = allMembers.filter { !it.isAdmin }
     val totalMembers = nonAdminMembers.size
-    
+
     // Active Members = Jinka plan abhi running hai
     val activeMembers = nonAdminMembers.count { m -> allPlans.any { it.memberId == m.memberId && it.status == "Active" } }
-    
+
     // Completed Members = Jinka plan complete ho chuka hai
     val completedMembers = nonAdminMembers.count { m -> allPlans.any { it.memberId == m.memberId && it.status == "Completed" } && allPlans.none { it.memberId == m.memberId && it.status == "Active" } }
-    
+
     // Inactive Members = members who are neither active nor completed
     val inactiveMembers = totalMembers - activeMembers - completedMembers
 
@@ -631,7 +631,7 @@ fun AdminDashboardScreen(
                     color = NavyPrimary
                 )
 
-                // Row 1: Members Breakdown
+                // Two-column cards keep labels readable on narrow screens.
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -650,6 +650,11 @@ fun AdminDashboardScreen(
                         color = EmeraldPaid,
                         modifier = Modifier.weight(1f)
                     )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     StatCard(
                         title = if (isHindi) "निष्क्रिय सदस्य" else "Inactive Members",
                         value = "$inactiveMembers",
@@ -657,9 +662,16 @@ fun AdminDashboardScreen(
                         color = Color.Gray,
                         modifier = Modifier.weight(1f)
                     )
+                    StatCard(
+                        title = if (isHindi) "नए सदस्य" else "New Members",
+                        value = "$newMembersCount",
+                        icon = Icons.Default.PersonAdd,
+                        color = NavyLight,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
 
-                // Row 2: Plans & Growth
+                // Row 2: Plans
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -676,13 +688,6 @@ fun AdminDashboardScreen(
                         value = "$completedPlans",
                         icon = Icons.Default.Verified,
                         color = EmeraldPaid,
-                        modifier = Modifier.weight(1f)
-                    )
-                    StatCard(
-                        title = if (isHindi) "नए सदस्य" else "New Members",
-                        value = "$newMembersCount",
-                        icon = Icons.Default.PersonAdd,
-                        color = NavyLight,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -708,7 +713,7 @@ fun AdminDashboardScreen(
                     )
                 }
 
-                // Row 4: Pending Repayments, Balance & Outstanding Liability
+                // Row 4: Pending Repayments and Available Balance
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -727,14 +732,15 @@ fun AdminDashboardScreen(
                         color = GoldAccent,
                         modifier = Modifier.weight(1f)
                     )
-                    StatCard(
-                        title = if (isHindi) "कुल देनदारी" else "Outstanding Liability",
-                        value = "₹$totalOutstandingLiability",
-                        icon = Icons.Default.AssuredWorkload,
-                        color = Color.Red,
-                        modifier = Modifier.weight(1f)
-                    )
                 }
+                // Outstanding Liability
+                StatCard(
+                    title = if (isHindi) "कुल देनदारी" else "Outstanding Liability",
+                    value = "₹$totalOutstandingLiability",
+                    icon = Icons.Default.AssuredWorkload,
+                    color = Color.Red,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
 
@@ -751,106 +757,47 @@ fun AdminDashboardScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
+                        OutlinedButton(
+                            onClick = onNavigateToAssets,
+                            modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (isHindi) "एसेट्स" else "Manage Assets", fontSize = 12.sp)
                         }
                         Button(
                             onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
+                            modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (isHindi) "बल्क SIP" else "Bulk SIP Entry", fontSize = 12.sp)
                         }
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = AmberPending)
-                            Text(
-                                text = if (isHindi) "महत्वपूर्ण अलर्ट्स" else "Important System Alerts",
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = NavyPrimary
-                            )
-                        }
+                        Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = AmberPending)
+                        Text(
+                            text = if (isHindi) "महत्वपूर्ण अलर्ट्स" else "Important System Alerts",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = NavyPrimary
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
 
                     if (overdueInstallments.isNotEmpty()) {
-                        Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("🔴", fontSize = 12.sp)
                             Text(
                                 text = if (isHindi) "भुगतान बकाया: ${overdueInstallments.size} किश्तें लंबित हैं।" else "Payment Due: ${overdueInstallments.size} installments are pending collection.",
@@ -863,35 +810,7 @@ fun AdminDashboardScreen(
                     }
 
                     if (completedPlansNeedingPayout.isNotEmpty()) {
-                        Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("🟡", fontSize = 12.sp)
                             Text(
                                 text = if (isHindi) "रिपेमेंट ड्यू: ${completedPlansNeedingPayout.size} सदस्यों का प्लान परिपक्व हो चुका है।" else "Repayment Pending: ${completedPlansNeedingPayout.size} member plans matured and ready for payout.",
@@ -904,35 +823,7 @@ fun AdminDashboardScreen(
                     }
 
                     if (completedPlans > 0) {
-                        Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("🟢", fontSize = 12.sp)
                             Text(
                                 text = if (isHindi) "प्लांस पूर्ण: $completedPlans प्लांस सफलतापूर्वक पूरे हुए।" else "Plan Completed: $completedPlans plans completed full 24-month cycle.",
@@ -944,35 +835,7 @@ fun AdminDashboardScreen(
                     }
 
                     if (newMembersCount > 0) {
-                        Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("🔵", fontSize = 12.sp)
                             Text(
                                 text = if (isHindi) "नए सदस्य: $newMembersCount नए सदस्य दर्ज हुए।" else "New Members: $newMembersCount new registered members in this session.",
@@ -1047,67 +910,13 @@ fun AdminDashboardScreen(
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
+
                     Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
+
                     Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1124,34 +933,7 @@ fun AdminDashboardScreen(
 
                         Spacer(modifier = Modifier.height(6.dp))
 
-                        Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
+
                     Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1298,34 +1080,7 @@ fun AdminDashboardScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
+
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("🏆", fontSize = 20.sp)
                         Text(
@@ -1397,68 +1152,14 @@ fun AdminDashboardScreen(
                                 border = BorderStroke(1.dp, if (isActive) GoldAccent else Color.LightGray.copy(alpha = 0.4f))
                             ) {
                                 Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
+
                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column {
-                                            Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
+
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 if (isActive) {
                                                     Text("👑", fontSize = 14.sp)
@@ -1497,34 +1198,7 @@ fun AdminDashboardScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
 
-                                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
+
                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.End,
@@ -1673,34 +1347,7 @@ fun AdminDashboardScreen(
                         shape = RoundedCornerShape(8.dp)
                     )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
