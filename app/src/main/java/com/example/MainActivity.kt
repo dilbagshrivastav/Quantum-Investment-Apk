@@ -88,6 +88,7 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
     val schemes by viewModel.schemes.collectAsStateWithLifecycle()
     val tradingTrades by viewModel.tradingTrades.collectAsStateWithLifecycle()
     val tradingCommissions by viewModel.tradingCommissions.collectAsStateWithLifecycle()
+    val schemeCommissions by viewModel.schemeCommissions.collectAsStateWithLifecycle()
     val loginSheetConfig by viewModel.googleSheetConfig.collectAsStateWithLifecycle()
 
     val isHindi = language == "hi"
@@ -597,11 +598,15 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                                 }
                             )
 
-                            8 -> AdminReferralScreen(
+                            8 -> AdminSchemeCommissionScreen(
                                 members = allMembers,
+                                entries = schemeCommissions,
                                 language = language,
-                                onUpdatePaidCommission = { memberId, paidAmount ->
-                                    viewModel.updateMemberPaidCommission(memberId, paidAmount)
+                                onRecordEarned = { memberId, amount, date, remarks ->
+                                    viewModel.recordSchemeCommission(memberId, amount, date, remarks)
+                                },
+                                onPayCommission = { memberId, amount, date, method, txn, remarks ->
+                                    viewModel.paySchemeCommission(memberId, amount, date, method, txn, remarks)
                                 }
                             )
 
