@@ -33,6 +33,35 @@ data class SchemeModel(
     val status: String = "Active"
 )
 
+data class TradingTradeModel(
+    val tradeId: String,
+    val clientId: String,
+    val clientName: String,
+    val memberId: String,
+    val referralMemberId: String,
+    val grossProfit: Double,
+    val tradingCharges: Double,
+    val netProfit: Double,
+    val clientShare: Double,
+    val managementFee: Double,
+    val referralPool: Double,
+    val quantumRetainedFee: Double,
+    val tradeDate: String,
+    val remarks: String
+)
+
+data class TradingCommissionModel(
+    val commissionId: String,
+    val tradeId: String,
+    val clientId: String,
+    val referrerMemberId: String,
+    val level: Int,
+    val poolSharePercent: Double,
+    val commissionAmount: Double,
+    val status: String,
+    val date: String
+)
+
 data class AnnouncementModel(
     val id: String = java.util.UUID.randomUUID().toString(),
     val title: String,
@@ -87,6 +116,12 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     private val _schemes = MutableStateFlow<List<SchemeModel>>(emptyList())
     val schemes: StateFlow<List<SchemeModel>> = _schemes.asStateFlow()
+
+    private val _tradingTrades = MutableStateFlow<List<TradingTradeModel>>(emptyList())
+    val tradingTrades: StateFlow<List<TradingTradeModel>> = _tradingTrades.asStateFlow()
+
+    private val _tradingCommissions = MutableStateFlow<List<TradingCommissionModel>>(emptyList())
+    val tradingCommissions: StateFlow<List<TradingCommissionModel>> = _tradingCommissions.asStateFlow()
 
     // Announcement Management State
     private val _announcements = MutableStateFlow<List<AnnouncementModel>>(emptyList())
@@ -244,6 +279,42 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         val token = prefs.getString("admin_session_token", "").orEmpty()
         val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
         return syncManager.saveWinnerRecord(url, token, winner, setActive)
+    }
+
+    fun saveTradingTrade(
+        clientId: String,
+        clientName: String,
+        memberId: String,
+        referralMemberId: String,
+        grossProfit: Double,
+        tradingCharges: Double,
+        tradeDate: String,
+        remarks: String,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        viewModelScope.launch {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val trade = org.json.JSONObject().apply {
+                put("clientId", clientId.trim())
+                put("clientName", clientName.trim())
+                put("memberId", memberId.trim())
+                put("referralMemberId", referralMemberId.trim())
+                put("grossProfit", grossProfit)
+                put("tradingCharges", tradingCharges)
+                put("tradeDate", tradeDate.trim())
+                put("remarks", remarks.trim())
+            }
+            val result = syncManager.saveTradingTrade(url, token, trade)
+            if (result.isSuccess) {
+                syncFromGoogleSheet { ok, message -> onResult(ok, message) }
+            } else {
+                val message = result.exceptionOrNull()?.message ?: "Trading record could not be saved."
+                _syncMessage.value = message
+                onResult(false, message)
+            }
+        }
     }
 
     fun saveScheme(scheme: SchemeModel, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
@@ -1505,6 +1576,50 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 persistWinners(winnerList, activeSheetWinner ?: winnerList.firstOrNull())
             } else {
                 persistWinners(emptyList(), null)
+            }
+        }
+
+        val tradingArray = json.optJSONArray("tradingTrades")
+        if (tradingArray != null) {
+            _tradingTrades.value = buildList {
+                for (i in 0 until tradingArray.length()) {
+                    val item = tradingArray.optJSONObject(i) ?: continue
+                    add(TradingTradeModel(
+                        tradeId = extractString(item, "tradeId"),
+                        clientId = extractString(item, "clientId"),
+                        clientName = extractString(item, "clientName"),
+                        memberId = extractString(item, "memberId"),
+                        referralMemberId = extractString(item, "referralMemberId"),
+                        grossProfit = parseToDouble(item, "grossProfit"),
+                        tradingCharges = parseToDouble(item, "tradingCharges"),
+                        netProfit = parseToDouble(item, "netProfit"),
+                        clientShare = parseToDouble(item, "clientShare"),
+                        managementFee = parseToDouble(item, "managementFee"),
+                        referralPool = parseToDouble(item, "referralPool"),
+                        quantumRetainedFee = parseToDouble(item, "quantumRetainedFee"),
+                        tradeDate = extractString(item, "tradeDate"),
+                        remarks = extractString(item, "remarks")
+                    ))
+                }
+            }
+        }
+        val commissionArray = json.optJSONArray("tradingCommissions")
+        if (commissionArray != null) {
+            _tradingCommissions.value = buildList {
+                for (i in 0 until commissionArray.length()) {
+                    val item = commissionArray.optJSONObject(i) ?: continue
+                    add(TradingCommissionModel(
+                        commissionId = extractString(item, "commissionId"),
+                        tradeId = extractString(item, "tradeId"),
+                        clientId = extractString(item, "clientId"),
+                        referrerMemberId = extractString(item, "referrerMemberId"),
+                        level = item.optInt("level"),
+                        poolSharePercent = parseToDouble(item, "poolSharePercent"),
+                        commissionAmount = parseToDouble(item, "commissionAmount"),
+                        status = extractString(item, "status"),
+                        date = extractString(item, "date")
+                    ))
+                }
             }
         }
 
