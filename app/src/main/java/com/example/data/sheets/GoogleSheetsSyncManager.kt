@@ -789,6 +789,7 @@ class GoogleSheetsSyncManager {
             }
             
             function upsertWinnerRecord(request) {
+              ensureAll7SheetsExist(SpreadsheetApp.getActiveSpreadsheet());
               var w = request.winner || {};
               var memberId = String(w.memberId || "").trim();
               var name = String(w.name || "").trim();
@@ -823,6 +824,7 @@ class GoogleSheetsSyncManager {
             }
             
             function upsertSchemeRecord(request) {
+              ensureAll7SheetsExist(SpreadsheetApp.getActiveSpreadsheet());
               var item = request.scheme || {};
               var schemeId = String(item.schemeId || "").trim();
               var name = String(item.name || "").trim();
