@@ -458,6 +458,19 @@ class GoogleSheetsSyncManager {
                 .addToUi();
             }
             
+            function menuInitSheets() {
+              var ss = SpreadsheetApp.getActiveSpreadsheet();
+              ensureAll7SheetsExist(ss);
+              ss.toast("All Quantum Investment sheets are ready.", "Quantum Investment", 5);
+            }
+            
+            function onOpen() {
+              SpreadsheetApp.getUi().createMenu("Quantum Investment")
+                .addItem("Set / Change Admin Login", "setQuantumAdminCredentials")
+                .addItem("Create / Verify All 7 Tabs", "menuInitSheets")
+                .addToUi();
+            }
+            
             function doGet(e) {
               try {
                 var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -959,6 +972,10 @@ class GoogleSheetsSyncManager {
                 }
               }
             
+              var sharedData = getAllDataForAdmin(ss);
+              var memberSipTransactions = (sharedData.sip_transactions || []).filter(function(item) {
+                return String(item.memberId || "").trim().toLowerCase() === matched.memberId.toLowerCase();
+              });
               return jsonResponse({
                 status:"SUCCESS",
                 authenticated:true,
@@ -966,10 +983,10 @@ class GoogleSheetsSyncManager {
                 plans:plans,
                 payments:payments,
                 installments:payments,
-                winners:[],
-                announcements:[],
-                assets:[],
-                sip_transactions:[]
+                winners:sharedData.winners || [],
+                announcements:sharedData.announcements || [],
+                assets:sharedData.assets || [],
+                sip_transactions:memberSipTransactions
               });
             }
 
