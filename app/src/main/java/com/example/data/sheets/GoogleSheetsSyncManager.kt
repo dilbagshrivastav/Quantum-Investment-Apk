@@ -1214,6 +1214,13 @@ class GoogleSheetsSyncManager {
               var memberSipTransactions = (sharedData.sip_transactions || []).filter(function(item) {
                 return String(item.memberId || "").trim().toLowerCase() === matched.memberId.toLowerCase();
               });
+              var memberTradingTrades = (sharedData.tradingTrades || []).filter(function(item) {
+                return String(item.memberId || "").trim().toLowerCase() === matched.memberId.toLowerCase()
+                  || String(item.clientId || "").trim().toLowerCase() === matched.memberId.toLowerCase();
+              });
+              var memberTradingCommissions = (sharedData.tradingCommissions || []).filter(function(item) {
+                return String(item.referrerMemberId || "").trim().toLowerCase() === matched.memberId.toLowerCase();
+              });
               return jsonResponse({
                 status:"SUCCESS",
                 authenticated:true,
@@ -1224,7 +1231,9 @@ class GoogleSheetsSyncManager {
                 winners:sharedData.winners || [],
                 announcements:sharedData.announcements || [],
                 assets:sharedData.assets || [],
-                sip_transactions:memberSipTransactions
+                sip_transactions:memberSipTransactions,
+                tradingTrades:memberTradingTrades,
+                tradingCommissions:memberTradingCommissions
               });
             }
             
