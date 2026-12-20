@@ -845,7 +845,9 @@ function findHeaderIndex(headers, aliases, defaultIdx) {
   for (var i = 0; i < headers.length; i++) {
     var h = String(headers[i] || "").toLowerCase().replace(/[^a-z0-9]/g, "");
     for (var a = 0; a < aliases.length; a++) {
-      if (h.indexOf(aliases[a].replace(/[^a-z0-9]/g, "")) !== -1) {
+      var alias = String(aliases[a] || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      // Ignore non-Latin aliases after normalization; an empty alias matches every header.
+      if (alias && h.indexOf(alias) !== -1) {
         return i;
       }
     }
