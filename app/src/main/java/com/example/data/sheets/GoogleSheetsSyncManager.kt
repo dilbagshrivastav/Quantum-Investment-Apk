@@ -658,10 +658,8 @@ class GoogleSheetsSyncManager {
                 var request = JSON.parse(rawData);
                 if (request.action === "AUTH_MEMBER") return authenticateMember(request);
                 if (request.action === "CHANGE_MEMBER_PIN") return changeMemberPin(request);
-                if (request.action === "UPSERT_WINNER") return upsertWinnerRecord(request);
-                if (request.action === "UPSERT_SCHEME") return upsertSchemeRecord(request);
-                if (request.action === "SAVE_TRADING_TRADE") return saveTradingTrade(request);
                 if (request.action === "AUTH_ADMIN") return authenticateAdmin(request);
+                // Every administrative read/write below this point requires a valid server session.
                 if (!isValidAdminSession(request.sessionToken)) {
                   return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
                 }
@@ -669,6 +667,9 @@ class GoogleSheetsSyncManager {
                   CacheService.getScriptCache().remove("qi_admin_session_" + String(request.sessionToken || ""));
                   return jsonResponse({status:"SUCCESS", message:"Admin session closed."});
                 }
+                if (request.action === "UPSERT_WINNER") return upsertWinnerRecord(request);
+                if (request.action === "UPSERT_SCHEME") return upsertSchemeRecord(request);
+                if (request.action === "SAVE_TRADING_TRADE") return saveTradingTrade(request);
                 if (request.action === "GET_ALL_DATA") return jsonResponse(getAllDataForAdmin(SpreadsheetApp.getActiveSpreadsheet()));
                 if (request.action === "INIT_ALL_SHEETS") {
                   ensureAll7SheetsExist(SpreadsheetApp.getActiveSpreadsheet());
