@@ -1186,7 +1186,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 val assets = repository.getAllAssetsDirect()
                 val sips = repository.getAllSipTransactionsDirect()
 
-                val pushResult = syncManager.syncWithGoogleSheets(url, members, plans, installments, winners, announcements, assets, sips)
+                val pushResult = syncManager.syncWithGoogleSheets(url, members, plans, installments, winners, announcements, assets, sips, getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE).getString("admin_session_token", "").orEmpty())
                 _isSyncing.value = false
 
                 if (pushResult is SyncResult.Success || initResult is SyncResult.Success) {
@@ -1228,7 +1228,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
             _isSyncing.value = true
             _syncMessage.value = if (_language.value == "hi") "गूगल शीट से लाइव डेटा लाया जा रहा है..." else "Fetching live data from Google Sheets..."
 
-            val result = syncManager.fetchDataFromSheet(url)
+            val result = syncManager.fetchDataFromSheet(url, getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE).getString("admin_session_token", "").orEmpty())
             
             _isSyncing.value = false
             if (result.isSuccess) {
