@@ -39,7 +39,6 @@ import com.example.ui.viewmodel.AnnouncementModel
 fun AdminDashboardScreen(
     onNavigateToAssets: () -> Unit = {},
     onNavigateToBulkSip: () -> Unit = {},
-    onNavigateToAiAgent: () -> Unit = {},
     allMembers: List<MemberEntity> = emptyList(),
     allPlans: List<PlanEntity> = emptyList(),
     allInstallments: List<InstallmentEntity> = emptyList(),
@@ -265,112 +264,6 @@ fun AdminDashboardScreen(
                 }
             }
         }
-
-        // 🤖 Autonomous In-App AI Agent Card
-        item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("admin_ai_agent_hero_card"),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)
-                ),
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.5.dp, GoldAccent),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Surface(
-                                shape = androidx.compose.foundation.shape.CircleShape,
-                                color = NavyPrimary,
-                                modifier = Modifier.size(42.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.SmartToy,
-                                        contentDescription = null,
-                                        tint = GoldAccent,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                            }
-
-                            Column {
-                                Text(
-                                    text = if (isHindi) "🤖 समिति एआई एजेंट (Zero Scripts)" else "🤖 Committee AI Agent (Zero Scripts)",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = if (isHindi) "बोलकर या लिखकर ऐप में सीधा बदलाव कराएं" else "Make direct in-app changes by voice or text",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        Surface(
-                            color = EmeraldPaid.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = if (isHindi) "ऑटोनोमस" else "Active",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = EmeraldPaid,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = if (isHindi)
-                            "अब आपको कोई गूगल ऐप्स स्क्रिप्ट बदलने की ज़रूरत नहीं है! एआई एजेंट आपके कहने पर नया सदस्य जोड़ने, किश्त पेड करने, विनर सेट करने व एसेट रेट अपडेट करने का काम सीधे ऐप में करता है।"
-                        else
-                            "No more script editing or code updates! The AI Agent directly adds members, marks payments, updates assets, and declares winners in your database on demand.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 18.sp
-                    )
-
-                    Button(
-                        onClick = onNavigateToAiAgent,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                            .testTag("open_ai_agent_btn"),
-                        colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp), tint = GoldAccent)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (isHindi) "एआई एजेंट से बदलाव कराएं (Open AI Agent)" else "Open AI Agent & Assistant",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            color = GoldAccent
-                        )
-                    }
-                }
-            }
-        }
-
 
         // 📢 Admin Announcement Management Card
         item {
