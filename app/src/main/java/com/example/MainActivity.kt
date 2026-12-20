@@ -137,7 +137,7 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
             topBar = {
                 QuantumHeader(
                     title = "Quantum Investment",
-                    subtitle = if (isAdminLoggedIn) "Admin Control Panel" else "Member Portal (${currentUser?.memberId})",
+                    subtitle = if (isAdminLoggedIn) "ADMIN CONTROL PANEL" else "${currentUser?.name?.takeIf { it.isNotBlank() } ?: "Member"}  •  ${currentUser?.memberId.orEmpty()}",
                     language = language,
                     currentTheme = appTheme,
                     isDarkMode = isDarkMode,
