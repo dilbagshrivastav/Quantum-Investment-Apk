@@ -514,6 +514,19 @@ class GoogleSheetsSyncManager {
                 .addToUi();
             }
             
+            function menuInitSheets() {
+              var ss = SpreadsheetApp.getActiveSpreadsheet();
+              ensureAll7SheetsExist(ss);
+              ss.toast("All Quantum Investment sheets are ready.", "Quantum Investment", 5);
+            }
+            
+            function onOpen() {
+              SpreadsheetApp.getUi().createMenu("Quantum Investment")
+                .addItem("Set / Change Admin Login", "setQuantumAdminCredentials")
+                .addItem("Create / Verify All 7 Tabs", "menuInitSheets")
+                .addToUi();
+            }
+            
             function doGet(e) {
               try {
                 var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -548,6 +561,10 @@ class GoogleSheetsSyncManager {
                 if (request.action === "AUTH_ADMIN") return authenticateAdmin(request);
                 if (!isValidAdminSession(request.sessionToken)) {
                   return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
+                }
+                if (request.action === "LOGOUT_ADMIN") {
+                  CacheService.getScriptCache().remove("qi_admin_session_" + String(request.sessionToken || ""));
+                  return jsonResponse({status:"SUCCESS", message:"Admin session closed."});
                 }
                 if (request.action === "GET_ALL_DATA") return jsonResponse(getAllDataForAdmin(SpreadsheetApp.getActiveSpreadsheet()));
                 if (request.action === "INIT_ALL_SHEETS") {
