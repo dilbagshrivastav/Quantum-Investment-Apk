@@ -62,7 +62,7 @@ fun UserDashboardScreen(
     var showWinnersListDialog by remember { mutableStateOf(false) }
 
     val userInstallments = remember(installments, user.memberId, activePlan) {
-        installments.filter { it.memberId == user.memberId || activePlan == null || it.planId == activePlan.planId }
+        installments.filter { it.memberId.equals(user.memberId, ignoreCase = true) && (activePlan == null || it.planId == activePlan.planId) }
     }
 
     val filteredInstallments = remember(userInstallments, paymentSearchQuery, selectedStatusFilter) {
@@ -86,7 +86,7 @@ fun UserDashboardScreen(
         val n = user.name.trim()
         val mId = user.memberId.trim()
         if (n.isBlank() || n.equals(mId, ignoreCase = true) || n.startsWith("Member", ignoreCase = true) || n.matches(Regex("\\d+"))) {
-            "Dilbag Shrivastav"
+            (if (isHindi) "सदस्य" else "Member")
         } else {
             n
         }
@@ -108,10 +108,13 @@ fun UserDashboardScreen(
         else -> R.drawable.login_header_illustration_1787108000020
     }
 
-    val paidCount = userInstallments.count { it.status == "Paid" }
-    val totalPaidAmount = paidCount * 500
-    val remainingMonths = (24 - paidCount).coerceAtLeast(0)
-    val remainingAmount = remainingMonths * 500
+    val paidInstallments = userInstallments.filter { it.status.equals("Paid", ignoreCase = true) }
+    val paidCount = paidInstallments.size
+    val totalPaidAmount = paidInstallments.sumOf { it.amount }
+    val planMonthlyAmount = activePlan?.monthlyAmount ?: userInstallments.firstOrNull()?.amount ?: 0.0
+    val planDurationMonths = activePlan?.durationMonths ?: userInstallments.maxOfOrNull { it.monthNumber } ?: 0
+    val remainingMonths = (planDurationMonths - paidCount).coerceAtLeast(0)
+    val remainingAmount = (remainingMonths * planMonthlyAmount).toInt()
 
     Column(
         modifier = Modifier
@@ -1263,7 +1266,7 @@ fun UserDashboardScreen(
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
-                            text = "$paidCount/24 Paid",
+                            text = "$paidCount/${planDurationMonths.coerceAtLeast(paidCount)} Paid",
                             color = EmeraldPaid,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,
@@ -1438,7 +1441,7 @@ fun UserDashboardScreen(
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            installments.chunked(3).forEach { rowInstallments ->
+            userInstallments.chunked(3).forEach { rowInstallments ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
