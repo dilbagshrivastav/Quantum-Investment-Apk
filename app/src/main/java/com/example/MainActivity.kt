@@ -682,9 +682,10 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                 member = member,
                 nextPlanNumber = (viewModel.allPlans.value.filter { it.memberId == member.memberId }.maxOfOrNull { it.planNumber } ?: 0) + 1,
                 language = language,
+                schemes = schemes,
                 onDismiss = { memberForNewPlan = null },
-                onConfirm = { startDate ->
-                    viewModel.activateNewPlan(member.memberId, startDate) {}
+                onConfirm = { startDate, amount, duration ->
+                    viewModel.activateNewPlan(member.memberId, startDate, amount, duration) {}
                 }
             )
         }
