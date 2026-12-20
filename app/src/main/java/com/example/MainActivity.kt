@@ -328,6 +328,25 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                         )
 
                         NavigationBarItem(
+                            selected = userTab == 5 && !showPlanHistoryScreen && !showUserPortfolioScreen,
+                            onClick = {
+                                userTab = 5
+                                showPlanHistoryScreen = false
+                                showUserPortfolioScreen = false
+                            },
+                            icon = { Icon(Icons.Default.ShowChart, contentDescription = null) },
+                            label = { Text(if (isHindi) "ट्रेडिंग" else "Trading", fontSize = 10.sp) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.secondary,
+                                indicatorColor = MaterialTheme.colorScheme.secondary,
+                                unselectedIconColor = Color.LightGray,
+                                unselectedTextColor = Color.LightGray
+                            ),
+                            modifier = Modifier.testTag("user_nav_trading")
+                        )
+
+                        NavigationBarItem(
                             selected = userTab == 3 && !showPlanHistoryScreen && !showUserPortfolioScreen,
                             onClick = {
                                 userTab = 3
@@ -661,6 +680,13 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                             )
 
                             4 -> CalculatorsScreen(language = language)
+
+                            5 -> MemberTradingStatementScreen(
+                                member = user,
+                                trades = tradingTrades.filter { it.memberId.equals(user.memberId, true) || it.clientId.equals(user.memberId, true) },
+                                commissions = tradingCommissions.filter { it.referrerMemberId.equals(user.memberId, true) },
+                                language = language
+                            )
 
                             3 -> UserProfileScreen(
                                 user = user,
