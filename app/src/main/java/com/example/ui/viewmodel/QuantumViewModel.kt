@@ -118,6 +118,13 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 Log.e("QuantumViewModel", "Sheet configuration error", e)
             }
         }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                repository.clearAllCachedMemberPins()
+            } catch (e: Exception) {
+                Log.e("QuantumViewModel", "Unable to clear cached local member PINs", e)
+            }
+        }
     }
 
     private fun loadSavedAdminCredentials() {
