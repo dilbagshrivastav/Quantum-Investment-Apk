@@ -803,9 +803,18 @@ class GoogleSheetsSyncManager {
               if (!sheet) return jsonResponse({status:"ERROR", message:"Winners sheet is missing. Initialize sheets first."});
               var rows = sheet.getDataRange().getValues();
               var targetRow = -1;
-              for (var i = 1; i < rows.length; i++) {
-                if (String(rows[i][2] || "").trim().toLowerCase() === monthName.toLowerCase()) targetRow = i + 1;
-                if (request.setActive === true) sheet.getRange(i + 1, 7).setValue(false);
+              var originalMonth = String(request.originalMonthName || "").trim();
+              for (var i = rows.length - 1; i >= 1; i--) {
+                var existingMonth = String(rows[i][2] || "").trim();
+                if (existingMonth.toLowerCase() === monthName.toLowerCase()) targetRow = i + 1;
+                if (originalMonth && originalMonth.toLowerCase() !== monthName.toLowerCase() && existingMonth.toLowerCase() === originalMonth.toLowerCase()) {
+                  sheet.deleteRow(i + 1);
+                  if (targetRow > i + 1) targetRow--;
+                }
+              }
+              if (request.setActive === true) {
+                var currentRows = sheet.getDataRange().getValues();
+                for (var j = 1; j < currentRows.length; j++) sheet.getRange(j + 1, 7).setValue(false);
               }
               var row = [memberId, name, monthName, prizeAmount, dateAnnounced || new Date().toLocaleDateString("en-GB"), remarks, request.setActive === false ? "FALSE" : "TRUE"];
               if (targetRow > 0) sheet.getRange(targetRow, 1, 1, row.length).setValues([row]);
