@@ -82,11 +82,19 @@ fun QuantumHeader(
                         color = Color.White
                     )
                     if (!subtitle.isNull_Blank()) {
-                        Text(
-                            text = subtitle ?: "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.8f)
-                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.22f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = subtitle ?: "",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
