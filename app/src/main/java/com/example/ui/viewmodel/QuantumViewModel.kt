@@ -739,44 +739,32 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
             val curr = currentPin.trim()
             val newP = newPin.trim()
             val conf = confirmPin.trim()
-
             if (curr.isBlank() || newP.isBlank() || conf.isBlank()) {
                 onResult(false, if (_language.value == "hi") "कृपया सभी फ़ील्ड भरें।" else "Please fill in all fields.")
                 return@launch
             }
-
             if (newP != conf) {
-                onResult(false, if (_language.value == "hi") "नया पासवर्ड और पुष्टि पासवर्ड मेल नहीं खाते।" else "New Password and Confirm Password do not match.")
+                onResult(false, if (_language.value == "hi") "नया PIN और पुष्टि PIN मेल नहीं खाते।" else "New PIN and confirmation do not match.")
                 return@launch
             }
-
             if (newP.length < 4) {
-                onResult(false, if (_language.value == "hi") "नया पासवर्ड कम से कम 4 अक्षरों/अंकों का होना चाहिए।" else "New Password must be at least 4 characters/digits.")
+                onResult(false, if (_language.value == "hi") "नया PIN कम से कम 4 अक्षरों/अंकों का होना चाहिए।" else "New PIN must be at least 4 characters.")
                 return@launch
             }
-
             val member = repository.getMemberDirect(memberId)
             if (member == null) {
                 onResult(false, if (_language.value == "hi") "सदस्य नहीं मिला।" else "Member not found.")
                 return@launch
             }
-
-            val expectedCurrent = member.passwordPin.trim()
-            if (curr != expectedCurrent) {
-                onResult(false, if (_language.value == "hi") "वर्तमान पासवर्ड/PIN गलत है।" else "Current Password / PIN is incorrect.")
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val result = syncManager.changeMemberPin(url, memberId, curr, newP)
+            if (result.isFailure) {
+                onResult(false, result.exceptionOrNull()?.message ?: "PIN update failed.")
                 return@launch
             }
-
-            try {
-                val updatedMember = member.copy(passwordPin = newP)
-                repository.updateMember(updatedMember)
-                if (_currentUser.value?.memberId == memberId) {
-                    _currentUser.value = updatedMember
-                }
-                onResult(true, if (_language.value == "hi") "पासवर्ड सफलतापूर्वक बदल दिया गया है!" else "Password changed successfully!")
-            } catch (e: Exception) {
-                onResult(false, e.localizedMessage ?: "Failed to update password.")
-            }
+            repository.updateMember(member.copy(passwordPin = ""))
+            if (_currentUser.value?.memberId == memberId) _currentUser.value = member.copy(passwordPin = "")
+            onResult(true, result.getOrNull() ?: "PIN updated successfully.")
         }
     }
 
