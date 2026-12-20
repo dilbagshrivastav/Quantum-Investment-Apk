@@ -97,27 +97,8 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         loadSavedWinner()
         loadSavedAnnouncements()
 
-        // Keep the existing Quantum Investment Sheet endpoint configured, but never
-        // bulk-download member records before a member has authenticated.
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val latestUrl = "https://script.google.com/macros/s/AKfycbyq9r5DRSRjwxT4bL5eauRRDYr3hj1dY_7GbJFSpkw2DE8FhLFioRpWECOxLGgJT_fFqA/exec"
-                val config = repository.googleSheetConfig.firstOrNull()
-                if (config == null || config.webAppUrl.isBlank()) {
-                    repository.saveGoogleSheetConfig(
-                        GoogleSheetConfigEntity(
-                            id = 1,
-                            webAppUrl = latestUrl,
-                            sheetId = config?.sheetId ?: "12VexQ3OnH7MI6P4DpU8grRSsEVdgK_YF2Ee7_oYLQhI",
-                            autoSyncEnabled = false,
-                            lastSyncedAt = "Not synced"
-                        )
-                    )
-                }
-            } catch (e: Exception) {
-                Log.e("QuantumViewModel", "Sheet configuration error", e)
-            }
-        }
+        // Google Sheet endpoint is configured explicitly by the administrator.
+        // Never embed a private deployment URL or spreadsheet identifier in the APK.
     }
 
     private fun loadSavedAdminCredentials() {
@@ -1033,7 +1014,14 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val config = repository.googleSheetConfig.firstOrNull() ?: googleSheetConfig.value
             val targetUrl = config?.webAppUrl?.takeIf { it.isNotBlank() }
-                ?: "https://script.google.com/macros/s/AKfycbxoGneNATpyVyjjYL44Ot1O_5GjnmorrHt39tV5L1hR-9ZTLbZJsosUHzMc0WtUhPKXsA/exec"
+            if (targetUrl == null) {
+                _syncMessage.value = if (_language.value == "hi") {
+                    "⚠️ सही Google Sheet Web App URL सेट होने तक डेटा सिंक नहीं होगा।"
+                } else {
+                    "⚠️ Configure the correct Google Sheet Web App URL before syncing."
+                }
+                return@launch
+            }
 
             val adminToken = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE).getString("admin_session_token", "").orEmpty()
             if (adminToken.isBlank()) {
