@@ -1067,14 +1067,23 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
             try {
                 // Step 1: Pull from Google Sheet
-                val fetchResult = syncManager.fetchDataFromSheet(url, getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE).getString("admin_session_token", "").orEmpty())
-                if (fetchResult.isSuccess) {
-                    val json = fetchResult.getOrNull()
-                    if (json != null) {
-                        repository.clearSheetManagedData()
-                        parseAndApplySheetData(json)
-                    }
+                val fetchResult = syncManager.fetchDataFromSheet(url, adminToken)
+                if (fetchResult.isFailure) {
+                    _isSyncing.value = false
+                    val message = fetchResult.exceptionOrNull()?.message ?: "Could not read Google Sheet."
+                    _syncMessage.value = message
+                    onResult?.invoke(false, message)
+                    return@launch
                 }
+                val latestSheetData = fetchResult.getOrNull()
+                if (latestSheetData == null) {
+                    _isSyncing.value = false
+                    _syncMessage.value = "Google Sheet returned no data."
+                    onResult?.invoke(false, _syncMessage.value!!)
+                    return@launch
+                }
+                repository.clearSheetManagedData()
+                parseAndApplySheetData(latestSheetData)
 
                 _syncMessage.value = "🔄 Step 2/2: Pushing updated data to Google Sheet..."
                 // Step 2: Push local DB to Google Sheet
