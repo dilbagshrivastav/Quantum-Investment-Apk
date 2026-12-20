@@ -640,6 +640,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 .remove("admin_password").commit()
             _adminUsername.value = response.optString("username", user)
             _adminPassword.value = ""
+            repository.clearSheetManagedData()
             _currentUser.value = MemberEntity(
                 memberId = "ADMIN001", name = _adminUsername.value, mobile = "",
                 joiningDate = "", passwordPin = "", isAdmin = true, status = "Active"
