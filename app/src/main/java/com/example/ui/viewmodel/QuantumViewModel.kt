@@ -587,64 +587,17 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun loginWithGoogleCredentialManager(context: android.content.Context) {
-        viewModelScope.launch {
-            _loginError.value = null
-            when (val result = firebaseAuthManager.signInWithCredentialManager(context)) {
-                is com.example.data.auth.AuthResult.Success -> {
-                    val emailOrName = (result.displayName?.takeIf { it.isNotBlank() } ?: result.email.substringBefore("@"))
-                    val existingMember = repository.getMemberByIdOrName(emailOrName)
-                        ?: repository.getMemberByIdOrName(result.email)
-
-                    if (existingMember != null) {
-                        _currentUser.value = existingMember
-                        _isAdminLoggedIn.value = false // Google sign-ins strictly receive member view
-                        if (_activeAnnouncement.value?.isActive == true && _activeAnnouncement.value?.mustAcknowledgeOnLogin == true) {
-                            _showLoginAnnouncementDialog.value = true
-                        }
-                    } else {
-                        _loginError.value = if (_language.value == "hi") "आपका खाता नहीं मिला। कृपया एडमिन से संपर्क करें।" else "Account not found. Please contact Admin to register."
-                    }
-                }
-                is com.example.data.auth.AuthResult.Error -> {
-                    _loginError.value = result.message
-                }
-            }
-        }
+        _loginError.value = if (_language.value == "hi")
+            "सुरक्षित सदस्य लॉगिन के लिए Member ID और Sheet PIN का उपयोग करें।"
+        else
+            "Use Member ID and the PIN verified against Google Sheets for secure member login."
     }
 
     fun loginWithFirebaseEmail(emailInput: String, passwordInput: String, isSignUp: Boolean = false) {
-        viewModelScope.launch {
-            val email = emailInput.trim()
-            val pass = passwordInput.trim()
-            if (email.isBlank() || pass.isBlank()) {
-                _loginError.value = "Please enter both Email and Password"
-                return@launch
-            }
-            _loginError.value = null
-            val result = if (isSignUp) {
-                firebaseAuthManager.signUpWithEmail(email, pass)
-            } else {
-                firebaseAuthManager.signInWithEmail(email, pass)
-            }
-
-            when (result) {
-                is com.example.data.auth.AuthResult.Success -> {
-                    val nameFromEmail = email.substringBefore("@")
-                    val existingMember = repository.getMemberByIdOrName(nameFromEmail)
-                        ?: repository.getMemberByIdOrName(email)
-
-                    if (existingMember != null) {
-                        _currentUser.value = existingMember
-                        _isAdminLoggedIn.value = false // Shared viewers/emails strictly open member portal
-                    } else {
-                        _loginError.value = if (_language.value == "hi") "आपका खाता नहीं मिला। कृपया एडमिन से संपर्क करें।" else "Account not found. Please contact Admin to register."
-                    }
-                }
-                is com.example.data.auth.AuthResult.Error -> {
-                    _loginError.value = result.message
-                }
-            }
-        }
+        _loginError.value = if (_language.value == "hi")
+            "सुरक्षित सदस्य लॉगिन के लिए Member ID और Sheet PIN का उपयोग करें।"
+        else
+            "Email sign-in is disabled until it is linked to a verified Google Sheets member account."
     }
 
     fun loginAdmin(usernameInput: String, passwordInput: String) {
@@ -909,6 +862,8 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     fun logout() {
         firebaseAuthManager.signOut()
+        getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            .edit().remove("admin_session_token").remove("admin_password").commit()
         _currentUser.value = null
         _isAdminLoggedIn.value = false
         _adminSelectedMemberId.value = null
