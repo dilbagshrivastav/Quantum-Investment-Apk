@@ -751,49 +751,6 @@ class GoogleSheetsSyncManager {
             // 10. Paste the URL in your Quantum Investment Android App -> Google Sheets Sync.
             // ==========================================
 
-            function onOpen() {
-              SpreadsheetApp.getUi().createMenu("Quantum Investment")
-                .addItem("Set / Change Admin Login", "setQuantumAdminCredentials")
-                .addItem("Create / Verify All 7 Tabs", "menuInitSheets")
-                .addToUi();
-            }
-
-            function menuInitSheets() {
-              var ss = SpreadsheetApp.getActiveSpreadsheet();
-              ensureAll7SheetsExist(ss);
-              SpreadsheetApp.getActiveSpreadsheet().toast("सभी 7 शीट्स (Members, Plans, Payments, Winners, Announcements, Assets, SIP_Transactions) तैयार हैं!", "Quantum Success", 5);
-            }
-
-            function menuRefreshFormulas() {
-              SpreadsheetApp.getActiveSpreadsheet().toast("एसेट्स के गूगल फाइनेंस फॉर्मूला अपडेट हो रहे हैं...", "Quantum Status", 3);
-            }
-
-            function menuInitSheets() {
-              var ss = SpreadsheetApp.getActiveSpreadsheet();
-              ensureAll7SheetsExist(ss);
-              ss.toast("All Quantum Investment sheets are ready.", "Quantum Investment", 5);
-            }
-            
-            function onOpen() {
-              SpreadsheetApp.getUi().createMenu("Quantum Investment")
-                .addItem("Set / Change Admin Login", "setQuantumAdminCredentials")
-                .addItem("Create / Verify All 7 Tabs", "menuInitSheets")
-                .addToUi();
-            }
-            
-            function menuInitSheets() {
-              var ss = SpreadsheetApp.getActiveSpreadsheet();
-              ensureAll7SheetsExist(ss);
-              ss.toast("All Quantum Investment sheets are ready.", "Quantum Investment", 5);
-            }
-            
-            function onOpen() {
-              SpreadsheetApp.getUi().createMenu("Quantum Investment")
-                .addItem("Set / Change Admin Login", "setQuantumAdminCredentials")
-                .addItem("Create / Verify All 7 Tabs", "menuInitSheets")
-                .addToUi();
-            }
-            
             function menuInitSheets() {
               var ss = SpreadsheetApp.getActiveSpreadsheet();
               ensureAll7SheetsExist(ss);
@@ -1340,54 +1297,45 @@ class GoogleSheetsSyncManager {
                 sip_transactions:[]
               });
             }
-
-            function processSyncData(ss, rawContent) {
-              ensureAll7SheetsExist(ss);
-              var json = JSON.parse(rawContent);
-
+            
+            function processSyncData(ss, rawData) {
+              var json = JSON.parse(rawData);
+            
               // 1. Members Sheet
-              var memberSheet = ss.getSheetByName("Members");
+              var mSheet = ss.getSheetByName("Members");
               if (json.members && json.members.length > 0) {
-                var mData = memberSheet.getDataRange().getValues();
-                var existingMIds = {};
+                var mData = mSheet.getDataRange().getValues();
+                var existingIds = {};
                 for (var i = 1; i < mData.length; i++) {
-                  var rowMId = String(mData[i][0] || "").trim().toLowerCase();
-                  var rowName = String(mData[i][1] || "").trim().toLowerCase();
-                  var rowMobile = String(mData[i][2] || "").trim();
-                  if (rowMId) existingMIds[rowMId] = i + 1;
-                  if (rowMobile) existingMIds["mob_" + rowMobile] = i + 1;
-                  if (rowName) existingMIds["name_" + rowName] = i + 1;
+                  var idKey = String(mData[i][0] || "").trim().toLowerCase();
+                  if (idKey) existingIds[idKey] = i + 1;
                 }
+            
                 json.members.forEach(function(m) {
                   var mId = String(m.memberId || "").trim();
-                  if (!mId) return;
-                  var mIdKey = mId.toLowerCase();
-                  var mobKey = "mob_" + String(m.mobile || "").trim();
-                  var nameKey = "name_" + String(m.name || "").trim().toLowerCase();
-                  var targetRow = existingMIds[mIdKey] || (m.mobile ? existingMIds[mobKey] : null) || (m.name ? existingMIds[nameKey] : null);
-
+                  var idKey = mId.toLowerCase();
+                  var targetRow = existingIds[idKey];
+                  var existingPin = targetRow ? String(mSheet.getRange(targetRow, 6).getValue() || "") : "";
                   var rowValues = [
                     mId,
                     m.name || "",
                     m.mobile || "",
                     m.sponsorId || "",
                     m.joiningDate || "",
-                    m.passwordPin || "12345",
+                    m.passwordPin || existingPin,
                     m.status || "Active",
                     m.photoUri || ""
                   ];
+            
                   if (targetRow) {
-                    memberSheet.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
+                    mSheet.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
                   } else {
-                    memberSheet.appendRow(rowValues);
-                    var newRow = memberSheet.getLastRow();
-                    existingMIds[mIdKey] = newRow;
-                    if (m.mobile) existingMIds[mobKey] = newRow;
-                    if (m.name) existingMIds[nameKey] = newRow;
+                    mSheet.appendRow(rowValues);
+                    existingIds[idKey] = mSheet.getLastRow();
                   }
                 });
               }
-
+            
               // 2. Plans Sheet
               var planSheet = ss.getSheetByName("Plans");
               if (json.plans && json.plans.length > 0) {
@@ -1395,13 +1343,14 @@ class GoogleSheetsSyncManager {
                 var existingPIds = {};
                 for (var j = 1; j < pData.length; j++) {
                   if (pData[j][1] && pData[j][2]) {
-                    var pKey = String(pData[j][1]).trim() + "_" + String(pData[j][2]).trim();
-                    existingPIds[pKey] = j + 1;
+                    var key = String(pData[j][1]).trim() + "_" + String(pData[j][2]).trim();
+                    existingPIds[key] = j + 1;
                   }
                   if (pData[j][0]) {
                     existingPIds[String(pData[j][0]).trim()] = j + 1;
                   }
                 }
+            
                 json.plans.forEach(function(p) {
                   var pId = String(p.planId || "").trim();
                   var mId = String(p.memberId || "").trim();
@@ -1417,6 +1366,7 @@ class GoogleSheetsSyncManager {
                     p.expectedCompletionDate || "",
                     p.status || "Active"
                   ];
+            
                   var targetRow = existingPIds[pKey] || existingPIds[pId];
                   if (targetRow) {
                     planSheet.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
@@ -1427,7 +1377,7 @@ class GoogleSheetsSyncManager {
                   }
                 });
               }
-
+            
               // 3. Payments Sheet
               var paySheet = ss.getSheetByName("Payments");
               if (json.installments && json.installments.length > 0) {
@@ -1442,6 +1392,7 @@ class GoogleSheetsSyncManager {
                     existingInstIds[String(payData[k][0]).trim()] = k + 1;
                   }
                 }
+            
                 json.installments.forEach(function(inst) {
                   var instId = String(inst.installmentId || "").trim();
                   var mId = String(inst.memberId || "").trim();
@@ -1460,6 +1411,7 @@ class GoogleSheetsSyncManager {
                     inst.transactionNumber || "",
                     inst.remarks || ""
                   ];
+            
                   var targetRow = existingInstIds[instKey] || existingInstIds[instId];
                   if (targetRow) {
                     paySheet.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
@@ -1470,7 +1422,7 @@ class GoogleSheetsSyncManager {
                   }
                 });
               }
-
+            
               // 4. Winners Sheet
               var winnerSheet = ss.getSheetByName("Winners");
               if (json.winners && json.winners.length > 0) {
@@ -1480,6 +1432,7 @@ class GoogleSheetsSyncManager {
                   var monthKey = String(wData[wi][2] || "").trim().toLowerCase();
                   if (monthKey) existingWIdxs[monthKey] = wi + 1;
                 }
+            
                 json.winners.forEach(function(w, idx) {
                   var mKey = String(w.monthName || "").trim().toLowerCase();
                   var targetRow = existingWIdxs[mKey];
@@ -1492,6 +1445,7 @@ class GoogleSheetsSyncManager {
                     w.remarks || "Committee Lucky Draw Winner",
                     idx === 0 ? "TRUE" : "FALSE"
                   ];
+            
                   if (targetRow) {
                     winnerSheet.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
                   } else {
@@ -1500,7 +1454,7 @@ class GoogleSheetsSyncManager {
                   }
                 });
               }
-
+            
               // 5. Announcements Sheet
               var annSheet = ss.getSheetByName("Announcements");
               if (json.announcements && json.announcements.length > 0) {
@@ -1512,6 +1466,7 @@ class GoogleSheetsSyncManager {
                   if (aIdKey) existingAIdxs[aIdKey] = ai + 1;
                   if (aTitleKey) existingAIdxs[aTitleKey] = ai + 1;
                 }
+            
                 json.announcements.forEach(function(ann) {
                   var idKey = String(ann.id || "").trim().toLowerCase();
                   var titleKey = String(ann.title || "").trim().toLowerCase();
@@ -1526,6 +1481,7 @@ class GoogleSheetsSyncManager {
                     ann.mustAcknowledgeOnLogin === false ? "FALSE" : "TRUE",
                     ann.author || "Qurratulain Committee"
                   ];
+            
                   if (targetRow) {
                     annSheet.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
                   } else {
@@ -1536,7 +1492,7 @@ class GoogleSheetsSyncManager {
                   }
                 });
               }
-
+            
               // 6. Assets Sheet (Supports GOOGLEFINANCE formulas)
               var assetSheet = ss.getSheetByName("Assets");
               if (json.assets && json.assets.length > 0) {
@@ -1548,6 +1504,7 @@ class GoogleSheetsSyncManager {
                   if (aIdKey) existingAstIds[aIdKey] = ai + 1;
                   if (aNameKey) existingAstIds[aNameKey] = ai + 1;
                 }
+            
                 json.assets.forEach(function(a) {
                   var aIdKey = String(a.assetId || "").trim().toLowerCase();
                   var aNameKey = String(a.assetName || "").trim().toLowerCase();
@@ -1562,6 +1519,7 @@ class GoogleSheetsSyncManager {
                     a.tickerSymbol || "",
                     a.lastUpdated || ""
                   ];
+            
                   if (targetRow) {
                     assetSheet.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
                     if (formula.indexOf("=") === 0) {
@@ -1578,7 +1536,7 @@ class GoogleSheetsSyncManager {
                   }
                 });
               }
-
+            
               // 7. SIP Transactions Sheet
               var sipSheet = ss.getSheetByName("SIP_Transactions");
               if (json.sip_transactions && json.sip_transactions.length > 0) {
@@ -1588,6 +1546,7 @@ class GoogleSheetsSyncManager {
                   var tIdKey = String(sData[si][0] || "").trim().toLowerCase();
                   if (tIdKey) existingTxnIds[tIdKey] = si + 1;
                 }
+            
                 json.sip_transactions.forEach(function(st) {
                   var tIdKey = String(st.transactionId || "").trim().toLowerCase();
                   var targetRow = existingTxnIds[tIdKey];
@@ -1601,6 +1560,7 @@ class GoogleSheetsSyncManager {
                     st.date || "",
                     st.remarks || ""
                   ];
+            
                   if (targetRow) {
                     sipSheet.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
                   } else {
@@ -1610,13 +1570,23 @@ class GoogleSheetsSyncManager {
                   }
                 });
               }
-
+            
               return ContentService.createTextOutput(JSON.stringify({
                 status: "SUCCESS",
                 message: "All 7 Sheets updated successfully in Google Spreadsheet!"
               })).setMimeType(ContentService.MimeType.JSON);
             }
-
+            
+            function ensureAll7SheetsExist(ss) {
+              getOrCreateSheet(ss, "Members", ["Member ID", "Name", "Mobile", "Sponsor ID", "Joining Date", "Password / PIN", "Status", "Photo URI"], "#D9EAD3");
+              getOrCreateSheet(ss, "Plans", ["Plan ID", "Member ID", "Plan #", "Monthly Amount", "Duration (Months)", "Start Date", "Expected Completion", "Status"], "#CFE2F3");
+              getOrCreateSheet(ss, "Payments", ["Installment ID", "Plan ID", "Member ID", "Month #", "Due Date", "Amount Paid", "Status", "Payment Date", "Txn Number", "Remarks"], "#FFF2CC");
+              getOrCreateSheet(ss, "Winners", ["Member ID", "Name", "Month", "Prize Amount", "Announced Date", "Remarks", "Is Active Winner"], "#FCE5CD");
+              getOrCreateSheet(ss, "Announcements", ["Announcement ID", "Title", "Message", "Date Posted", "Category", "Is Active", "Must Acknowledge", "Author"], "#EAD1DC");
+              getOrCreateSheet(ss, "Assets", ["Asset ID", "Asset Name", "Category", "Live Price (₹)", "GOOGLEFINANCE Formula", "Ticker Symbol", "Last Updated"], "#D0E0E3");
+              getOrCreateSheet(ss, "SIP_Transactions", ["Transaction ID", "Member ID", "Asset ID", "Type", "Amount (₹)", "Units", "Date", "Remarks"], "#E6B8AF");
+            }
+            
             function getOrCreateSheet(ss, name, headers, tabColor) {
               var sheet = ss.getSheetByName(name);
               if (!sheet) {
@@ -1634,6 +1604,19 @@ class GoogleSheetsSyncManager {
                 sheet.setFrozenRows(1);
               }
               return sheet;
+            }
+            
+            function findHeaderIndex(headers, aliases, defaultIdx) {
+              if (!headers || !headers.length) return defaultIdx;
+              for (var i = 0; i < headers.length; i++) {
+                var h = String(headers[i] || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+                for (var a = 0; a < aliases.length; a++) {
+                  if (h.indexOf(aliases[a].replace(/[^a-z0-9]/g, "")) !== -1) {
+                    return i;
+                  }
+                }
+              }
+              return defaultIdx;
             }
         """.trimIndent()
     }
