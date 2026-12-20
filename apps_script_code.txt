@@ -101,7 +101,7 @@ function setQuantumAdminCredentials() {
 }
 
 function authenticateAdmin(request) {
-  var username = String(request.username || "").trim();
+  var username = "admin";
   var password = String(request.password || "");
   var props = PropertiesService.getScriptProperties();
   var savedUser = props.getProperty("QI_ADMIN_USERNAME") || "";
@@ -534,7 +534,8 @@ function authenticateMember(request) {
     var status = String(row[statusIdx] || "Active").trim().toLowerCase();
     var mobileDigits = String(row[mobIdx] || "").replace(/\D/g, "");
     var identifierDigits = identifier.replace(/\D/g, "");
-    var idMatch = identifier === memberId.toLowerCase() && memberId.toUpperCase() !== "ADMIN001";
+    var normalizeMemberId = function(value) { return String(value || "").toLowerCase().replace(/\\s+/g, "").replace(/-/g, "").replace(/^qi/, ""); };
+                var idMatch = normalizeMemberId(identifier) === normalizeMemberId(memberId) && normalizeMemberId(memberId) !== "admin001";
     var mobileMatch = identifierDigits.length >= 10 && mobileDigits.length >= 10 &&
       identifierDigits.slice(-10) === mobileDigits.slice(-10);
     var nameMatch = identifier === name.toLowerCase() && name.length > 0;
