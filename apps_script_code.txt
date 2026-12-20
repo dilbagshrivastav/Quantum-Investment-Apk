@@ -4,7 +4,7 @@ function doGet(e) {
     ensureAll7SheetsExist(ss);
 
     if (e && e.parameter && e.parameter.data) {
-      return processSyncData(ss, e.parameter.data);
+      return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Authenticated administrator session required."});
     }
 
     var action = e && e.parameter ? e.parameter.action : "";
