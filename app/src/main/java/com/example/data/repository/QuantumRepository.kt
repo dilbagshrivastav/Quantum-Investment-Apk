@@ -40,9 +40,10 @@ class QuantumRepository(
         name: String,
         mobile: String,
         sponsorId: String?,
-        passwordPin: String = "12345",
+        passwordPin: String,
         customMemberId: String? = null
     ): String {
+        require(passwordPin.trim().length >= 4) { "A unique member PIN of at least 4 characters is required." }
         val existingIds = memberDao.getAllMemberIdsDirect().toSet()
 
         val memberId = if (!customMemberId.isNullOrBlank()) {
@@ -72,7 +73,7 @@ class QuantumRepository(
             mobile = mobile.trim(),
             sponsorId = sponsorId?.trim()?.ifBlank { null },
             joiningDate = today,
-            passwordPin = passwordPin.trim().ifBlank { "12345" },
+            passwordPin = passwordPin.trim(),
             isAdmin = false,
             status = "Active"
         )
