@@ -105,30 +105,34 @@ fun AdminDashboardScreen(
     // Inactive Members = members who are neither active nor completed
     val inactiveMembers = totalMembers - activeMembers - completedMembers
 
-    val newMembersCount = nonAdminMembers.count { it.joiningDate.contains("2026") || it.joiningDate.contains("08-2026") }
+    val currentYear = java.time.LocalDate.now().year.toString()
+    val newMembersCount = nonAdminMembers.count { it.joiningDate.contains(currentYear) }
 
     val runningPlans = allPlans.count { it.status == "Active" }
     val completedPlans = allPlans.count { it.status == "Completed" }
 
     // Total Collection = Verified payments ka total
     val paidInstallments = allInstallments.filter { it.status == "Paid" }
-    val pendingInstallments = allInstallments.filter { it.status == "Pending" }
+    val pendingInstallments = allInstallments.filter { it.status.equals("Pending", true) || it.status.equals("Unpaid", true) }
     val totalPaymentCollected = paidInstallments.sumOf { it.amount }.toInt()
 
     // Total Repayment = Completed repayments ka total
     val completedRepaymentsList = allRepayments.filter { it.status == "Completed" }
     val totalRepaymentDone = completedRepaymentsList.sumOf { it.amount }.toInt()
 
-    // Pending Repayment = Members ko abhi diya jana baki amount
-    val repaidPlanIds = completedRepaymentsList.map { it.planId }.toSet()
-    val completedPlansNeedingPayout = allPlans.filter { p ->
-        p.status == "Completed" && p.planId !in repaidPlanIds
-    }
-    // assuming maturity payout logic is roughly monthlyAmount * durationMonths or similar
-    val totalRepaymentPending = completedPlansNeedingPayout.sumOf { it.monthlyAmount * it.durationMonths }.toInt()
+    // Outstanding liability is calculated plan-by-plan, subtracting completed payouts.
+    // The known Quantum ₹500 x 24-month plan matures at ₹13,000; other plans use
+    // their recorded principal until a separate maturity amount is defined.
+    val completedPayoutByPlan = completedRepaymentsList.groupBy { it.planId }
+    val totalOutstandingLiability = allPlans.sumOf { plan ->
+        val principal = plan.monthlyAmount * plan.durationMonths
+        val contractualTarget = if (plan.monthlyAmount == 500.0 && plan.durationMonths == 24) 13000.0 else principal
+        val paidOut = completedPayoutByPlan[plan.planId].orEmpty().sumOf { it.amount }
+        (contractualTarget - paidOut).coerceAtLeast(0.0)
+    }.toInt()
+    val totalRepaymentPending = totalOutstandingLiability
 
     val currentAvailableBalance = totalPaymentCollected - totalRepaymentDone
-    val totalOutstandingLiability = totalRepaymentPending + (runningPlans * 12000)
 
     // Alerts logic
     val overdueInstallments = pendingInstallments.take(5)
