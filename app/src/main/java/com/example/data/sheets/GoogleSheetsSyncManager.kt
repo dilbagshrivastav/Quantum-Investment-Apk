@@ -390,9 +390,9 @@ class GoogleSheetsSyncManager {
 
             // Implement unique identifier logic to verify no duplicates exist
             val uniqueMembers = members.associateBy { it.memberId }.values.toList()
-            val uniquePlans = plans.associateBy { "${it.memberId}_${it.planNumber}" }.values.toList()
-            // Using member ID and payment details as unique transaction identifier
-            val uniquePayments = installments.associateBy { "${it.memberId}_${it.planId}_${it.monthNumber}" }.values.toList()
+            val uniquePlans = plans.associateBy { it.planId }.values.toList()
+            // Preserve every installment by its primary database ID.
+            val uniquePayments = installments.associateBy { it.installmentId }.values.toList()
 
             val sheetMembers = uniqueMembers.map { it.toSheetModel() }
             val sheetPlans = uniquePlans.map { it.toSheetModel() }
@@ -1150,14 +1150,16 @@ class GoogleSheetsSyncManager {
               var planSheet = ss.getSheetByName("Plans");
               if (json.plans && json.plans.length > 0) {
                 var pData = planSheet.getDataRange().getValues();
-                var existingPIds = {};
+                var existingPlanRowsById = Object.create(null);
+                var existingPlanRowsByComposite = Object.create(null);
                 for (var j = 1; j < pData.length; j++) {
                   if (pData[j][1] && pData[j][2]) {
                     var key = String(pData[j][1]).trim() + "_" + String(pData[j][2]).trim();
-                    existingPIds[key] = j + 1;
+                    if (!existingPlanRowsByComposite[key]) existingPlanRowsByComposite[key] = [];
+                    existingPlanRowsByComposite[key].push(j + 1);
                   }
                   if (pData[j][0]) {
-                    existingPIds[String(pData[j][0]).trim()] = j + 1;
+                    existingPlanRowsById[String(pData[j][0]).trim()] = j + 1;
                   }
                 }
             
@@ -1177,13 +1179,19 @@ class GoogleSheetsSyncManager {
                     p.status || "Active"
                   ];
             
-                  var targetRow = existingPIds[pKey] || existingPIds[pId];
+                  var targetRow = pId ? existingPlanRowsById[pId] : null;
+                  if (!targetRow && !pId) {
+                    var matchingPlanRows = existingPlanRowsByComposite[pKey] || [];
+                    if (matchingPlanRows.length === 1) targetRow = matchingPlanRows[0];
+                  }
                   if (targetRow) {
                     planSheet.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
                   } else {
                     planSheet.appendRow(rowValues);
-                    existingPIds[pKey] = planSheet.getLastRow();
-                    existingPIds[pId] = planSheet.getLastRow();
+                    var newPlanRow = planSheet.getLastRow();
+                    if (pId) existingPlanRowsById[pId] = newPlanRow;
+                    if (!existingPlanRowsByComposite[pKey]) existingPlanRowsByComposite[pKey] = [];
+                    existingPlanRowsByComposite[pKey].push(newPlanRow);
                   }
                 });
               }
@@ -1192,14 +1200,16 @@ class GoogleSheetsSyncManager {
               var paySheet = ss.getSheetByName("Payments");
               if (json.installments && json.installments.length > 0) {
                 var payData = paySheet.getDataRange().getValues();
-                var existingInstIds = {};
+                var existingInstRowsById = Object.create(null);
+                var existingInstRowsByComposite = Object.create(null);
                 for (var k = 1; k < payData.length; k++) {
                   if (payData[k][1] && payData[k][2] && payData[k][3]) {
                     var instKey = String(payData[k][2]).trim() + "_" + String(payData[k][1]).trim() + "_" + String(payData[k][3]).trim();
-                    existingInstIds[instKey] = k + 1;
+                    if (!existingInstRowsByComposite[instKey]) existingInstRowsByComposite[instKey] = [];
+                    existingInstRowsByComposite[instKey].push(k + 1);
                   }
                   if (payData[k][0]) {
-                    existingInstIds[String(payData[k][0]).trim()] = k + 1;
+                    existingInstRowsById[String(payData[k][0]).trim()] = k + 1;
                   }
                 }
             
@@ -1222,13 +1232,19 @@ class GoogleSheetsSyncManager {
                     inst.remarks || ""
                   ];
             
-                  var targetRow = existingInstIds[instKey] || existingInstIds[instId];
+                  var targetRow = instId ? existingInstRowsById[instId] : null;
+                  if (!targetRow && !instId) {
+                    var matchingInstRows = existingInstRowsByComposite[instKey] || [];
+                    if (matchingInstRows.length === 1) targetRow = matchingInstRows[0];
+                  }
                   if (targetRow) {
                     paySheet.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
                   } else {
                     paySheet.appendRow(rowValues);
-                    existingInstIds[instKey] = paySheet.getLastRow();
-                    existingInstIds[instId] = paySheet.getLastRow();
+                    var newInstRow = paySheet.getLastRow();
+                    if (instId) existingInstRowsById[instId] = newInstRow;
+                    if (!existingInstRowsByComposite[instKey]) existingInstRowsByComposite[instKey] = [];
+                    existingInstRowsByComposite[instKey].push(newInstRow);
                   }
                 });
               }
