@@ -96,9 +96,28 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         loadSavedAdminCredentials()
         loadSavedWinner()
         loadSavedAnnouncements()
-        
-        // Do not download all members on startup. Member records are fetched only
-        // after the server verifies that member's credentials.
+
+        // Keep the existing Quantum Investment Sheet endpoint configured, but never
+        // bulk-download member records before a member has authenticated.
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val latestUrl = "https://script.google.com/macros/s/AKfycbyq9r5DRSRjwxT4bL5eauRRDYr3hj1dY_7GbJFSpkw2DE8FhLFioRpWECOxLGgJT_fFqA/exec"
+                val config = repository.googleSheetConfig.firstOrNull()
+                if (config == null || config.webAppUrl.isBlank()) {
+                    repository.saveGoogleSheetConfig(
+                        GoogleSheetConfigEntity(
+                            id = 1,
+                            webAppUrl = latestUrl,
+                            sheetId = config?.sheetId ?: "12VexQ3OnH7MI6P4DpU8grRSsEVdgK_YF2Ee7_oYLQhI",
+                            autoSyncEnabled = false,
+                            lastSyncedAt = "Not synced"
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                Log.e("QuantumViewModel", "Sheet configuration error", e)
+            }
+        }
     }
 
     private fun loadSavedAdminCredentials() {
