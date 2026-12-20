@@ -1150,7 +1150,7 @@ class GoogleSheetsSyncManager {
                 var status = String(row[statusIdx] || "Active").trim().toLowerCase();
                 var mobileDigits = String(row[mobIdx] || "").replace(/\D/g, "");
                 var identifierDigits = identifier.replace(/\D/g, "");
-                var normalizeMemberId = function(value) { return String(value || "").toLowerCase().replace(/\\s+/g, "").replace(/-/g, "").replace(/^qi/, ""); };
+                var normalizeMemberId = function(value) { return String(value || "").toLowerCase().replace(/\s+/g, "").replace(/-/g, "").replace(/^qi/, ""); };
                 var idMatch = normalizeMemberId(identifier) === normalizeMemberId(memberId) && normalizeMemberId(memberId) !== "admin001";
                 var mobileMatch = identifierDigits.length >= 10 && mobileDigits.length >= 10 &&
                   identifierDigits.slice(-10) === mobileDigits.slice(-10);
