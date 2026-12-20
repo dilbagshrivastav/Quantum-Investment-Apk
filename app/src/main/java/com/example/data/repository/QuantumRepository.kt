@@ -124,7 +124,6 @@ class QuantumRepository(
         planDao.deletePlansExceptMember(memberId)
         installmentDao.deleteInstallmentsExceptMember(memberId)
         repaymentDao.deleteRepaymentsExceptMember(memberId)
-        assetDao.deleteAllAssets()
         sipTransactionDao.deleteTransactionsExceptMember(memberId)
     }
 
