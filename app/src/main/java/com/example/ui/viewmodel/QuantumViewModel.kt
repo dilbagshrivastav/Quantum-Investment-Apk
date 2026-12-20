@@ -1785,7 +1785,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 अब आपको गूगल ऐप्स स्क्रिप्ट बदलने या कोड करने की कोई ज़रूरत नहीं है! आप मुझे सीधे बोलकर या लिखकर ऐप में कोई भी बदलाव करा सकते हैं:
                 
                 • ➕ **नया सदस्य जोड़ें**: "नया सदस्य रमेश कुमार मोबाइल 9876543210 जोड़ो"
-                • 💰 **किस्त भुगतान**: "QI1001 का माह 2 का किस्त पेड करो"
+                • 💰 **किस्त भुगतान**: "Member ID की किस्त Paid करो"
                 • 📈 **एसेट / गोल्ड भाव**: "गोल्ड 24K का रेट 78500 रुपये करो"
                 • 📢 **सूचना / नोटिस**: "नोटिस डालो कि रविवार को समिति की बैठक है"
                 • 📊 **वित्तीय समरी**: "कुल कितना कलेक्शन और पेंडिंग बकाया है?"
@@ -1794,8 +1794,8 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 
                 You no longer need to update or change external Google Apps Scripts! You can directly tell me to make any changes in the app:
                 
-                • ➕ **Add Member**: "Add member Ramesh Kumar mobile 9876543210"
-                • 💰 **Record Payment**: "Mark Month 2 installment as Paid for QI1001"
+                • ➕ **Add Member**: "Add member [Name] mobile [Number]"
+                • 💰 **Record Payment**: "Mark the selected member installment as Paid"
                 • 📈 **Update Asset**: "Set 24K Gold price to 78500"
                 • 📢 **Post Notice**: "Post notice: Committee general meeting on Sunday"
                 • 📊 **Financial Summary**: "Show total collection and pending dues"
