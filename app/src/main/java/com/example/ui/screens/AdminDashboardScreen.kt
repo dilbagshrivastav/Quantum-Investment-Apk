@@ -558,7 +558,7 @@ fun AdminDashboardScreen(
                         icon = Icons.Default.Groups,
                         color = NavyPrimary,
                         modifier = Modifier.weight(1f)
-                        onClick = { {selectedStatDetail = "members_all"} }
+                        onClick = { selectedStatDetail = "members_all" }
                     )
                     StatCard(
                         title = if (isHindi) "सक्रिय सदस्य" else "Active Members",
@@ -566,7 +566,7 @@ fun AdminDashboardScreen(
                         icon = Icons.Default.CheckCircle,
                         color = EmeraldPaid,
                         modifier = Modifier.weight(1f)
-                        onClick = { {selectedStatDetail = "members_active"} }
+                        onClick = { selectedStatDetail = "members_active" }
                     )
                 }
                 Row(
@@ -579,7 +579,7 @@ fun AdminDashboardScreen(
                         icon = Icons.Default.Block,
                         color = Color.Gray,
                         modifier = Modifier.weight(1f)
-                        onClick = { {selectedStatDetail = "members_inactive"} }
+                        onClick = { selectedStatDetail = "members_inactive" }
                     )
                     StatCard(
                         title = if (isHindi) "नए सदस्य" else "New Members",
@@ -587,7 +587,7 @@ fun AdminDashboardScreen(
                         icon = Icons.Default.PersonAdd,
                         color = NavyLight,
                         modifier = Modifier.weight(1f)
-                        onClick = { {selectedStatDetail = "members_new"} }
+                        onClick = { selectedStatDetail = "members_new" }
                     )
                 }
 
@@ -602,7 +602,7 @@ fun AdminDashboardScreen(
                         icon = Icons.Default.TrendingUp,
                         color = GoldAccent,
                         modifier = Modifier.weight(1f)
-                        onClick = { {selectedStatDetail = "plans_running"} }
+                        onClick = { selectedStatDetail = "plans_running" }
                     )
                     StatCard(
                         title = if (isHindi) "पूर्ण प्लांस" else "Completed Plans",
@@ -610,7 +610,7 @@ fun AdminDashboardScreen(
                         icon = Icons.Default.Verified,
                         color = EmeraldPaid,
                         modifier = Modifier.weight(1f)
-                        onClick = { {selectedStatDetail = "plans_completed"} }
+                        onClick = { selectedStatDetail = "plans_completed" }
                     )
                 }
 
@@ -625,7 +625,7 @@ fun AdminDashboardScreen(
                         icon = Icons.Default.AccountBalanceWallet,
                         color = EmeraldPaid,
                         modifier = Modifier.weight(1f)
-                        onClick = { {selectedStatDetail = "payments_paid"} }
+                        onClick = { selectedStatDetail = "payments_paid" }
                     )
                     StatCard(
                         title = if (isHindi) "कुल रिपेमेंट पूर्ण" else "Total Repayment Done",
@@ -633,7 +633,7 @@ fun AdminDashboardScreen(
                         icon = Icons.Default.MonetizationOn,
                         color = NavyPrimary,
                         modifier = Modifier.weight(1f)
-                        onClick = { {selectedStatDetail = "repayments_done"} }
+                        onClick = { selectedStatDetail = "repayments_done" }
                     )
                 }
 
@@ -648,7 +648,7 @@ fun AdminDashboardScreen(
                         icon = Icons.Default.HourglassTop,
                         color = AmberPending,
                         modifier = Modifier.weight(1f)
-                        onClick = { {selectedStatDetail = "repayments_pending"} }
+                        onClick = { selectedStatDetail = "repayments_pending" }
                     )
                     StatCard(
                         title = if (isHindi) "उपलब्ध बैलेंस" else "Available Balance",
@@ -656,7 +656,7 @@ fun AdminDashboardScreen(
                         icon = Icons.Default.AccountBalance,
                         color = GoldAccent,
                         modifier = Modifier.weight(1f)
-                        onClick = { {selectedStatDetail = "balance"} }
+                        onClick = { selectedStatDetail = "balance" }
                     )
                 }
                 // Outstanding Liability
@@ -682,7 +682,7 @@ fun AdminDashboardScreen(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        onClick = { {selectedStatDetail = "liability"} }
+                        onClick = { selectedStatDetail = "liability" }
                     ) {
                         OutlinedButton(
                             onClick = onNavigateToAssets,
