@@ -1173,7 +1173,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
             _syncMessage.value = if (_language.value == "hi") "गूगल शीट में सभी 7 शीट्स बनाई जा रही हैं..." else "Creating/verifying all 7 tabs in Google Sheet..."
 
             try {
-                val initResult = syncManager.initializeAllSheetsOnServer(url)
+                val initResult = syncManager.initializeAllSheetsOnServer(url, adminToken)
                 val fetchResult = syncManager.fetchDataFromSheet(url, adminToken)
                 if (fetchResult.isFailure) {
                     _isSyncing.value = false
