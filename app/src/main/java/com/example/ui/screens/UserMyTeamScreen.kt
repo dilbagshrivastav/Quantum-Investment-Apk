@@ -65,8 +65,9 @@ fun UserMyTeamScreen(
         tradingCommissions.filter { it.referrerMemberId.equals(user.memberId, ignoreCase = true) }
     }
     val totalEarnedCommission = memberCommissionRows.sumOf { it.commissionAmount }
-    val paidComm = memberCommissionRows.filter { it.status.equals("Paid", true) }.sumOf { it.commissionAmount }
-    val pendingComm = (totalEarnedCommission - paidComm).coerceAtLeast(0.0)
+    val paidComm = memberCommissionRows.sumOf { it.paidAmount }
+    val pendingComm = memberCommissionRows.sumOf { it.balanceAmount }.takeIf { it > 0.0 }
+        ?: (totalEarnedCommission - paidComm).coerceAtLeast(0.0)
     val l1Commission = memberCommissionRows.filter { it.level == 1 }.sumOf { it.commissionAmount }
     val l2Commission = memberCommissionRows.filter { it.level == 2 }.sumOf { it.commissionAmount }
     val l3Commission = memberCommissionRows.filter { it.level == 3 }.sumOf { it.commissionAmount }
