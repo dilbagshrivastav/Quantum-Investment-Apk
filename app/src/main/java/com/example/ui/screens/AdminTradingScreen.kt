@@ -24,7 +24,7 @@ fun AdminTradingScreen(
     commissions: List<TradingCommissionModel>,
     language: String,
     onSaveTrade: (String, String, String, String, Double, Double, String, String, (Boolean, String) -> Unit) -> Unit,
-    onPayCommission: (String, String, String, String, (Boolean, String) -> Unit) -> Unit
+    onPayCommission: (String, Double, String, String, String, (Boolean, String) -> Unit) -> Unit
 ) {
     val hi = language == "hi"
     val eligibleMembers = members.filter { !it.isAdmin }
@@ -36,6 +36,7 @@ fun AdminTradingScreen(
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var commissionToPay by remember { mutableStateOf<TradingCommissionModel?>(null) }
+    var payoutAmount by remember { mutableStateOf("") }
     var payoutMethod by remember { mutableStateOf("UPI") }
     var payoutReference by remember { mutableStateOf("") }
     var payoutMessage by remember { mutableStateOf<String?>(null) }
@@ -163,12 +164,17 @@ fun AdminTradingScreen(
                                 fmt.format(commission.commissionAmount)
                             )
                             Text(
+                                "Paid: ${fmt.format(commission.paidAmount)}  •  Balance: ${fmt.format(commission.balanceAmount)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
                                 "${if (hi) "स्थिति" else "Status"}: ${commission.status}${if (commission.paidDate.isNotBlank()) " • ${commission.paidDate}" else ""}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (!commission.status.equals("Paid", true)) {
-                                OutlinedButton(onClick = { commissionToPay = commission; payoutReference = ""; payoutMessage = null }) {
+                            if (commission.balanceAmount > 0.009) {
+                                OutlinedButton(onClick = { commissionToPay = commission; payoutAmount = (commission.balanceAmount.takeIf { it > 0.0 } ?: commission.commissionAmount).toString(); payoutReference = ""; payoutMessage = null }) {
                                     Text(if (hi) "कमीशन भुगतान दर्ज करें" else "Record commission payout")
                                 }
                             } else {
@@ -190,7 +196,8 @@ fun AdminTradingScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Level ${payingCommission.level} • ${payingCommission.referrerMemberId}")
-                    Text(fmt.format(payingCommission.commissionAmount), fontWeight = FontWeight.Bold)
+                    Text("Total: ${fmt.format(payingCommission.commissionAmount)} • Paid: ${fmt.format(payingCommission.paidAmount)} • Balance: ${fmt.format(payingCommission.balanceAmount)}", fontWeight = FontWeight.Bold)
+                    OutlinedTextField(payoutAmount, { payoutAmount = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text(if (hi) "इस बार भुगतान राशि" else "Amount to pay now") }, singleLine = true)
                     OutlinedTextField(payoutMethod, { payoutMethod = it }, label = { Text(if (hi) "भुगतान माध्यम" else "Payment method") }, singleLine = true)
                     OutlinedTextField(payoutReference, { payoutReference = it }, label = { Text(if (hi) "UPI / बैंक रेफरेंस" else "UPI / bank reference") }, singleLine = true)
                     if (payoutMessage != null) Text(payoutMessage!!, color = MaterialTheme.colorScheme.error)
@@ -199,11 +206,11 @@ fun AdminTradingScreen(
             confirmButton = {
                 Button(onClick = {
                     val date = java.text.SimpleDateFormat("dd-MM-yyyy", Locale.getDefault()).format(java.util.Date())
-                    onPayCommission(payingCommission.commissionId, payoutMethod, payoutReference, date) { ok, msg ->
+                    onPayCommission(payingCommission.commissionId, payoutAmount.toDoubleOrNull() ?: 0.0, payoutMethod, payoutReference, date) { ok, msg ->
                         payoutMessage = msg
                         if (ok) commissionToPay = null
                     }
-                }, enabled = payoutMethod.isNotBlank()) { Text(if (hi) "भुगतान सेव करें" else "Save payout") }
+                }, enabled = payoutMethod.isNotBlank() && (payoutAmount.toDoubleOrNull() ?: 0.0) > 0.0 && (payoutAmount.toDoubleOrNull() ?: 0.0) <= payingCommission.balanceAmount + 0.009) { Text(if (hi) "भुगतान सेव करें" else "Save payout") }
             },
             dismissButton = { TextButton(onClick = { commissionToPay = null }) { Text(if (hi) "रद्द करें" else "Cancel") } }
         )
