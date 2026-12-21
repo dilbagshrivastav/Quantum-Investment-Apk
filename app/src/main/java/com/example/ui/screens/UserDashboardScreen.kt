@@ -795,7 +795,7 @@ fun UserDashboardScreen(
         val l2Commission = level2CommissionRows.sumOf { it.commissionAmount }
         val l3Commission = level3CommissionRows.sumOf { it.commissionAmount }
         val totalCommission = userCommissionRows.sumOf { it.commissionAmount }
-        val totalTeamMembers = userCommissionRows.map { it.clientId }.distinct().size
+        val totalTeamMembers = level1Members.size + level2Members.size + level3Members.size
         val paidCommission = userCommissionRows.sumOf { it.paidAmount }
         val pendingCommission = userCommissionRows.sumOf { it.balanceAmount }.takeIf { it > 0.0 }
             ?: (totalCommission - paidCommission).coerceAtLeast(0.0)
@@ -929,7 +929,7 @@ fun UserDashboardScreen(
                     CommissionTierTile(
                         levelLabel = if (isHindi) "सीधी Downline" else "Direct (L1)",
                         rateText = "50%",
-                        memberCount = level1CommissionRows.map { it.clientId }.distinct().size,
+                        memberCount = level1Members.size,
                         earnedAmount = l1Commission,
                         badgeColor = EmeraldPaid,
                         modifier = Modifier.weight(1f)
@@ -937,7 +937,7 @@ fun UserDashboardScreen(
                     CommissionTierTile(
                         levelLabel = if (isHindi) "2रा स्तर" else "Level 2 (L2)",
                         rateText = "30%",
-                        memberCount = level2CommissionRows.map { it.clientId }.distinct().size,
+                        memberCount = level2Members.size,
                         earnedAmount = l2Commission,
                         badgeColor = NavyPrimary,
                         modifier = Modifier.weight(1f)
@@ -945,7 +945,7 @@ fun UserDashboardScreen(
                     CommissionTierTile(
                         levelLabel = if (isHindi) "3रा स्तर" else "Level 3 (L3)",
                         rateText = "20%",
-                        memberCount = level3CommissionRows.map { it.clientId }.distinct().size,
+                        memberCount = level3Members.size,
                         earnedAmount = l3Commission,
                         badgeColor = GoldAccent,
                         modifier = Modifier.weight(1f)
