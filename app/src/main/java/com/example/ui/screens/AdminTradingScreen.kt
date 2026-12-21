@@ -42,6 +42,25 @@ fun AdminTradingScreen(
     val grossValue = gross.toDoubleOrNull() ?: 0.0
     val net = grossValue.coerceAtLeast(0.0)
     val fmt = NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply { maximumFractionDigits = 0 }
+    fun monthKey(date: String): String = runCatching {
+        java.text.SimpleDateFormat("MM-yyyy", Locale.getDefault()).format(
+            java.text.SimpleDateFormat("dd-MM-yyyy", Locale.getDefault()).parse(date)!!
+        )
+    }.getOrDefault("")
+    fun monthTitle(key: String): String = runCatching {
+        java.text.SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(
+            java.text.SimpleDateFormat("MM-yyyy", Locale.getDefault()).parse(key)!!
+        )
+    }.getOrDefault(key)
+    val monthOptions = (trades.map { monthKey(it.tradeDate) }.filter { it.isNotBlank() } +
+        java.text.SimpleDateFormat("MM-yyyy", Locale.getDefault()).format(java.util.Date()))
+        .distinct().sortedDescending()
+    var selectedMonth by remember { mutableStateOf(java.text.SimpleDateFormat("MM-yyyy", Locale.getDefault()).format(java.util.Date())) }
+    var monthMenuExpanded by remember { mutableStateOf(false) }
+    val monthlyTrades = trades.filter { monthKey(it.tradeDate) == selectedMonth }
+    val monthNetProfit = monthlyTrades.sumOf { it.netProfit }
+    val monthClientShare = monthlyTrades.sumOf { it.clientShare }
+    val monthManagementFee = monthlyTrades.sumOf { it.managementFee }
 
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
@@ -103,10 +122,32 @@ fun AdminTradingScreen(
             }
         }
         item {
-            Text(if (hi) "ट्रेडिंग रिकॉर्ड" else "Trading records", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (hi) "मासिक ट्रेडिंग रिपोर्ट" else "Monthly trading report", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Box {
+                        OutlinedButton(onClick = { monthMenuExpanded = true }) {
+                            Text(monthTitle(selectedMonth))
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                        }
+                        DropdownMenu(expanded = monthMenuExpanded, onDismissRequest = { monthMenuExpanded = false }) {
+                            monthOptions.forEach { key ->
+                                DropdownMenuItem(text = { Text(monthTitle(key)) }, onClick = { selectedMonth = key; monthMenuExpanded = false })
+                            }
+                        }
+                    }
+                    SplitRow(if (hi) "कुल ट्रेड" else "Trades", monthlyTrades.size.toString(), true)
+                    SplitRow(if (hi) "नेट प्रॉफिट" else "Net profit", fmt.format(monthNetProfit), true)
+                    SplitRow(if (hi) "क्लाइंट हिस्सा 80%" else "Client share 80%", fmt.format(monthClientShare))
+                    SplitRow(if (hi) "मैनेजमेंट 20%" else "Management 20%", fmt.format(monthManagementFee))
+                }
+            }
         }
-        if (trades.isEmpty()) item { Text(if (hi) "अभी कोई ट्रेडिंग रिकॉर्ड नहीं है।" else "No trading records yet.") }
-        items(trades, key = { it.tradeId }) { trade ->
+        item {
+            Text(if (hi) "ट्रेडिंग रिकॉर्ड · " + monthTitle(selectedMonth) else "Trading records · " + monthTitle(selectedMonth), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
+        if (monthlyTrades.isEmpty()) item { Text(if (hi) "इस महीने का कोई ट्रेडिंग रिकॉर्ड नहीं है।" else "No trading records for this month.") }
+        items(monthlyTrades, key = { it.tradeId }) { trade ->
             Card {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("${trade.clientName} · ${trade.clientId}", fontWeight = FontWeight.Bold)
