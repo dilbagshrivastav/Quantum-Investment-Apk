@@ -1,0 +1,178 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import com.example.data.db.MemberEntity
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.ui.viewmodel.TradingTradeModel
+import com.example.ui.viewmodel.TradingCommissionModel
+import java.text.NumberFormat
+import java.util.Locale
+
+@Composable
+fun AdminTradingScreen(
+    members: List<MemberEntity>,
+    trades: List<TradingTradeModel>,
+    commissions: List<TradingCommissionModel>,
+    language: String,
+    onSaveTrade: (String, String, String, String, Double, Double, String, String, (Boolean, String) -> Unit) -> Unit,
+    onPayCommission: (String, String, String, String, (Boolean, String) -> Unit) -> Unit
+) {
+    val hi = language == "hi"
+    val eligibleMembers = members.filter { !it.isAdmin }
+    var selectedMember by remember { mutableStateOf<MemberEntity?>(null) }
+    var memberMenuExpanded by remember { mutableStateOf(false) }
+    var gross by remember { mutableStateOf("") }
+    var tradeDate by remember { mutableStateOf(java.text.SimpleDateFormat("dd-MM-yyyy", Locale.getDefault()).format(java.util.Date())) }
+    var remarks by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var commissionToPay by remember { mutableStateOf<TradingCommissionModel?>(null) }
+    var payoutMethod by remember { mutableStateOf("UPI") }
+    var payoutReference by remember { mutableStateOf("") }
+    var payoutMessage by remember { mutableStateOf<String?>(null) }
+    val grossValue = gross.toDoubleOrNull() ?: 0.0
+    val net = grossValue.coerceAtLeast(0.0)
+    val fmt = NumberFormat.getCurrencyInstance(Locale("en", "IN")).apply { maximumFractionDigits = 0 }
+
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text(if (hi) "ट्रेडिंग प्रॉफिट और कमीशन" else "Trading Profit & Commission", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(if (hi) "सिर्फ मेंबर चुनें और नेट प्रॉफिट दर्ज करें। 80% क्लाइंट, 20% मैनेजमेंट और रेफरल कमीशन अपने आप निकलेगा।" else "Select a member and enter net profit only. The 80/20 split and referral commissions are calculated automatically.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        item {
+            Card {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (hi) "नया ट्रेड रिकॉर्ड" else "Record a trade", style = MaterialTheme.typography.titleLarge)
+                    Box {
+                        OutlinedTextField(
+                            value = selectedMember?.let { "${it.name} • ${it.memberId}" }.orEmpty(),
+                            onValueChange = {},
+                            modifier = Modifier.fillMaxWidth(),
+                            readOnly = true,
+                            label = { Text(if (hi) "मेंबर चुनें" else "Select member") },
+                            trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) }
+                        )
+                        Box(Modifier.matchParentSize().clickable { memberMenuExpanded = true })
+                        DropdownMenu(expanded = memberMenuExpanded, onDismissRequest = { memberMenuExpanded = false }, modifier = Modifier.fillMaxWidth(0.9f)) {
+                            eligibleMembers.forEach { member ->
+                                DropdownMenuItem(text = { Text("${member.name} • ${member.memberId}") }, onClick = { selectedMember = member; memberMenuExpanded = false })
+                            }
+                        }
+                    }
+                    OutlinedTextField(gross, { gross = it.filter { ch -> ch.isDigit() || ch == '.' } }, Modifier.fillMaxWidth(), label = { Text(if (hi) "नेट प्रॉफिट (₹)" else "Net profit (₹)") }, singleLine = true)
+                    OutlinedTextField(tradeDate, { tradeDate = it }, Modifier.fillMaxWidth(), label = { Text(if (hi) "तिथि (DD-MM-YYYY)" else "Trade date (DD-MM-YYYY)") }, singleLine = true)
+                    OutlinedTextField(remarks, { remarks = it }, Modifier.fillMaxWidth(), label = { Text(if (hi) "टिप्पणी" else "Remarks") }, minLines = 2)
+                    Divider()
+                    SplitRow(if (hi) "नेट प्रॉफिट" else "Net profit", fmt.format(net), true)
+                    SplitRow(if (hi) "क्लाइंट 80%" else "Client 80%", fmt.format(net * 0.8))
+                    SplitRow(if (hi) "मैनेजमेंट फीस 20%" else "Management fee 20%", fmt.format(net * 0.2))
+                    SplitRow(if (hi) "रेफरल पूल (मैनेजमेंट फीस का 50%)" else "Referral pool (50% of management fee)", fmt.format(net * 0.1))
+                    Text(
+                        if (hi) "सुझाव: रेफरल पूल में L1 50%, L2 30%, L3 20%। यह क्रमशः नेट प्रॉफिट का 5%, 3%, 2% है।"
+                        else "Suggested referral pool split: L1 50%, L2 30%, L3 20% of the referral pool (equivalent to 5%, 3%, 2% of net profit).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (message != null) Text(message!!, color = MaterialTheme.colorScheme.primary)
+                    Button(
+                        enabled = !saving && selectedMember != null && grossValue > 0,
+                        onClick = {
+                            saving = true
+                            message = null
+                            onSaveTrade(selectedMember!!.memberId, selectedMember!!.name, selectedMember!!.memberId, selectedMember!!.sponsorId.orEmpty(), grossValue, 0.0, tradeDate, remarks) { ok, msg ->
+                                saving = false
+                                message = msg
+                                if (ok) {
+                                    selectedMember = null
+                                    gross = ""; remarks = ""
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (saving) (if (hi) "सेव हो रहा है…" else "Saving…") else (if (hi) "Google Sheet में सेव करें" else "Save to Google Sheet")) }
+                }
+            }
+        }
+        item {
+            Text(if (hi) "ट्रेडिंग रिकॉर्ड" else "Trading records", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
+        if (trades.isEmpty()) item { Text(if (hi) "अभी कोई ट्रेडिंग रिकॉर्ड नहीं है।" else "No trading records yet.") }
+        items(trades, key = { it.tradeId }) { trade ->
+            Card {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("${trade.clientName} · ${trade.clientId}", fontWeight = FontWeight.Bold)
+                    Text("${trade.tradeDate}  |  ${trade.tradeId}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    SplitRow(if (hi) "नेट प्रॉफिट" else "Net profit", fmt.format(trade.netProfit), true)
+                    SplitRow(if (hi) "क्लाइंट हिस्सा" else "Client share", fmt.format(trade.clientShare))
+                    SplitRow(if (hi) "मैनेजमेंट फीस" else "Management fee", fmt.format(trade.managementFee))
+                    SplitRow(if (hi) "रेफरल पूल" else "Referral pool", fmt.format(trade.referralPool))
+                    commissions.filter { it.tradeId == trade.tradeId }.forEach { commission ->
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            SplitRow(
+                                (if (hi) "लेवल " else "Level ") + commission.level + " · " + commission.referrerMemberId,
+                                fmt.format(commission.commissionAmount)
+                            )
+                            Text(
+                                "${if (hi) "स्थिति" else "Status"}: ${commission.status}${if (commission.paidDate.isNotBlank()) " • ${commission.paidDate}" else ""}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (!commission.status.equals("Paid", true)) {
+                                OutlinedButton(onClick = { commissionToPay = commission; payoutReference = ""; payoutMessage = null }) {
+                                    Text(if (hi) "कमीशन भुगतान दर्ज करें" else "Record commission payout")
+                                }
+                            } else {
+                                Text("${commission.paymentMethod} ${commission.transactionNumber}", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    SplitRow(if (hi) "Quantum के पास" else "Retained by Quantum", fmt.format(trade.quantumRetainedFee))
+                }
+            }
+        }
+    }
+
+    val payingCommission = commissionToPay
+    if (payingCommission != null) {
+        AlertDialog(
+            onDismissRequest = { commissionToPay = null },
+            title = { Text(if (hi) "ट्रेडिंग कमीशन भुगतान" else "Pay Trading Commission") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Level ${payingCommission.level} • ${payingCommission.referrerMemberId}")
+                    Text(fmt.format(payingCommission.commissionAmount), fontWeight = FontWeight.Bold)
+                    OutlinedTextField(payoutMethod, { payoutMethod = it }, label = { Text(if (hi) "भुगतान माध्यम" else "Payment method") }, singleLine = true)
+                    OutlinedTextField(payoutReference, { payoutReference = it }, label = { Text(if (hi) "UPI / बैंक रेफरेंस" else "UPI / bank reference") }, singleLine = true)
+                    if (payoutMessage != null) Text(payoutMessage!!, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val date = java.text.SimpleDateFormat("dd-MM-yyyy", Locale.getDefault()).format(java.util.Date())
+                    onPayCommission(payingCommission.commissionId, payoutMethod, payoutReference, date) { ok, msg ->
+                        payoutMessage = msg
+                        if (ok) commissionToPay = null
+                    }
+                }, enabled = payoutMethod.isNotBlank()) { Text(if (hi) "भुगतान सेव करें" else "Save payout") }
+            },
+            dismissButton = { TextButton(onClick = { commissionToPay = null }) { Text(if (hi) "रद्द करें" else "Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun SplitRow(label: String, value: String, bold: Boolean = false) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium)
+    }
+}

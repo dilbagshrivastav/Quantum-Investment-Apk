@@ -443,16 +443,17 @@ fun UserMyTeamScreen(
                             value = "₹$totalTeamAmountPaid",
                             subtitle = "$totalTeamMonthsPaid x ₹500",
                             color = EmeraldPaid,
-                            modifier = Modifier.weight(1.1f)
-                        )
-                        TeamStatCard(
-                            title = if (isHindi) "कुल बकाया राशि" else "Total Due",
-                            value = "₹$totalTeamAmountDue",
-                            subtitle = "Remaining",
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.weight(1.1f)
+                            modifier = Modifier.weight(1f)
                         )
                     }
+                    TeamStatCard(
+                        title = if (isHindi) "कुल बकाया राशि" else "Total Due",
+                        value = "₹$totalTeamAmountDue",
+                        subtitle = "Remaining",
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontal = true
+                    )
                 }
             }
         }
@@ -1052,7 +1053,8 @@ private fun TeamStatCard(
     value: String,
     subtitle: String,
     color: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    horizontal: Boolean = false
 ) {
     Card(
         modifier = modifier,
@@ -1060,14 +1062,32 @@ private fun TeamStatCard(
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(0.5.dp, color.copy(alpha = 0.3f))
     ) {
-        Column(
-            modifier = Modifier.padding(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(title, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = color)
-            Text(value, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = color)
-            Text(subtitle, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (horizontal) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = color)
+                    Text(subtitle, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                Text(value, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = color)
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(title, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = color)
+                Text(value, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = color)
+                Text(subtitle, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

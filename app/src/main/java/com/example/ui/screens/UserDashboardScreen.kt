@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,6 +19,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import com.example.R
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -59,7 +62,7 @@ fun UserDashboardScreen(
     var showWinnersListDialog by remember { mutableStateOf(false) }
 
     val userInstallments = remember(installments, user.memberId, activePlan) {
-        installments.filter { it.memberId == user.memberId || activePlan == null || it.planId == activePlan.planId }
+        installments.filter { it.memberId.equals(user.memberId, ignoreCase = true) && (activePlan == null || it.planId == activePlan.planId) }
     }
 
     val filteredInstallments = remember(userInstallments, paymentSearchQuery, selectedStatusFilter) {
@@ -83,7 +86,7 @@ fun UserDashboardScreen(
         val n = user.name.trim()
         val mId = user.memberId.trim()
         if (n.isBlank() || n.equals(mId, ignoreCase = true) || n.startsWith("Member", ignoreCase = true) || n.matches(Regex("\\d+"))) {
-            "Dilbag Shrivastav"
+            (if (isHindi) "सदस्य" else "Member")
         } else {
             n
         }
@@ -94,10 +97,24 @@ fun UserDashboardScreen(
         if (id.startsWith("QI", ignoreCase = true)) id.uppercase() else "QI$id"
     }
 
-    val paidCount = userInstallments.count { it.status == "Paid" }
-    val totalPaidAmount = paidCount * 500
-    val remainingMonths = (24 - paidCount).coerceAtLeast(0)
-    val remainingAmount = remainingMonths * 500
+    val today = java.time.LocalDate.now()
+    val eventBanner = when {
+        today.monthValue == 12 && today.dayOfMonth in 20..26 -> R.drawable.login_header_christmas
+        (today.monthValue == 12 && today.dayOfMonth >= 27) || (today.monthValue == 1 && today.dayOfMonth <= 3) -> R.drawable.login_header_newyear
+        today.monthValue == 1 && today.dayOfMonth in 10..14 -> R.drawable.login_header_lohri
+        today.monthValue == 3 -> R.drawable.login_header_holi_1787113523933
+        today.monthValue == 8 -> R.drawable.login_header_august_1787113539085
+        today.monthValue == 10 || today.monthValue == 11 -> R.drawable.login_header_diwali_1787113507193
+        else -> R.drawable.login_header_illustration_1787108000020
+    }
+
+    val paidInstallments = userInstallments.filter { it.status.equals("Paid", ignoreCase = true) }
+    val paidCount = paidInstallments.size
+    val totalPaidAmount = paidInstallments.sumOf { it.amount }
+    val planMonthlyAmount = activePlan?.monthlyAmount ?: userInstallments.firstOrNull()?.amount ?: 0.0
+    val planDurationMonths = activePlan?.durationMonths ?: userInstallments.maxOfOrNull { it.monthNumber } ?: 0
+    val remainingMonths = (planDurationMonths - paidCount).coerceAtLeast(0)
+    val remainingAmount = (remainingMonths * planMonthlyAmount).toInt()
 
     Column(
         modifier = Modifier
@@ -106,6 +123,20 @@ fun UserDashboardScreen(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
+        // Seasonal festival banner changes automatically by calendar date.
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        ) {
+            Image(
+                painter = painterResource(id = eventBanner),
+                contentDescription = if (isHindi) "त्योहार विशेष बैनर" else "Seasonal festival banner",
+                modifier = Modifier.fillMaxWidth().height(142.dp),
+                contentScale = ContentScale.Crop
+            )
+        }
+
         // 1. Welcome Header Card
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -1235,7 +1266,7 @@ fun UserDashboardScreen(
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
-                            text = "$paidCount/24 Paid",
+                            text = "$paidCount/${planDurationMonths.coerceAtLeast(paidCount)} Paid",
                             color = EmeraldPaid,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,
@@ -1410,7 +1441,7 @@ fun UserDashboardScreen(
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            installments.chunked(3).forEach { rowInstallments ->
+            userInstallments.chunked(3).forEach { rowInstallments ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)

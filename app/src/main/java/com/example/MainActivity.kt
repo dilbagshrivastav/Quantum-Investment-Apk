@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -24,6 +25,23 @@ import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.NavyPrimary
 import com.example.ui.theme.QuantumTheme
 import com.example.ui.viewmodel.QuantumViewModel
+
+private data class AdminMoreItem(
+    val tab: Int,
+    val label: String,
+    val icon: ImageVector,
+    val testTag: String
+)
+
+private fun adminMoreItems(isHindi: Boolean) = listOf(
+    AdminMoreItem(3, if (isHindi) "रिपेमेंट" else "Repayments", Icons.Default.PriceCheck, "admin_nav_repayments"),
+    AdminMoreItem(4, if (isHindi) "SIP व एसेट" else "SIP & Assets", Icons.Default.TrendingUp, "admin_nav_sip_assets"),
+    AdminMoreItem(5, if (isHindi) "रिपोर्ट्स" else "Reports", Icons.Default.Summarize, "admin_nav_reports"),
+    AdminMoreItem(6, if (isHindi) "ऑडिट लॉग" else "Audit Logs", Icons.Default.AdminPanelSettings, "admin_nav_audit"),
+    AdminMoreItem(7, if (isHindi) "सिंक" else "Sync", Icons.Default.CloudSync, "admin_nav_sync"),
+    AdminMoreItem(8, if (isHindi) "₹500 प्लान कमीशन" else "₹500 Plan Commission", Icons.Default.AccountTree, "admin_nav_commission"),
+    AdminMoreItem(10, if (isHindi) "ट्रेडिंग" else "Trading", Icons.Default.ShowChart, "admin_nav_trading")
+)
 
 class MainActivity : ComponentActivity() {
 
@@ -66,12 +84,11 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
     val allMembers by viewModel.allMembers.collectAsStateWithLifecycle()
     val allPlans by viewModel.allPlans.collectAsStateWithLifecycle()
     val allInstallments by viewModel.allInstallments.collectAsStateWithLifecycle()
-    val agentMessages by viewModel.agentMessages.collectAsStateWithLifecycle()
-    val isAgentThinking by viewModel.isAgentThinking.collectAsStateWithLifecycle()
-
-    LaunchedEffect(Unit) {
-        viewModel.initAgentWelcomeMessage()
-    }
+    val schemes by viewModel.schemes.collectAsStateWithLifecycle()
+    val tradingTrades by viewModel.tradingTrades.collectAsStateWithLifecycle()
+    val tradingCommissions by viewModel.tradingCommissions.collectAsStateWithLifecycle()
+    val schemeCommissions by viewModel.schemeCommissions.collectAsStateWithLifecycle()
+    val loginSheetConfig by viewModel.googleSheetConfig.collectAsStateWithLifecycle()
 
     val isHindi = language == "hi"
 
@@ -83,12 +100,23 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
     var showPlanHistoryScreen by remember { mutableStateOf(false) }
     var showUserPortfolioScreen by remember { mutableStateOf(false) }
     var showAdminSipScreen by remember { mutableStateOf(false) }
+    var showAdminAssetScreen by remember { mutableStateOf(false) }
+    var showAdminMoreSheet by remember { mutableStateOf(false) }
 
     // User Panel Navigation Tab (0 = Dashboard, 1 = My Team, 2 = Profile)
     var userTab by remember { mutableIntStateOf(0) }
 
-    // Admin Panel Navigation Tab (0 = Dashboard, 1 = Members, 2 = Payments, 3 = Referrals, 4 = Google Sync)
+    // Admin tabs 0-2 are pinned; tabs 3-9 are available from More.
     var adminTab by remember { mutableIntStateOf(0) }
+
+    fun navigateToAdminTab(tab: Int) {
+        adminTab = tab
+        showAdminSipScreen = false
+        showAdminAssetScreen = false
+        showAdminMoreSheet = false
+        selectedMemberDetail = null
+        selectedInstallmentForDetail = null
+    }
 
     if (currentUser == null) {
         // Show Login Screen
@@ -100,6 +128,8 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
             onLoginWithFirebaseEmail = { email, pass, isSignUp -> viewModel.loginWithFirebaseEmail(email, pass, isSignUp) },
             onLoginWithGoogleCredentialManager = { context -> viewModel.loginWithGoogleCredentialManager(context) },
             onLoginAdmin = { user, pass -> viewModel.loginAdmin(user, pass) },
+            sheetUrl = loginSheetConfig?.webAppUrl.orEmpty(),
+            onUpdateSheetUrl = { viewModel.updateGoogleSheetUrl(it) },
             onClearError = { viewModel.clearLoginError() }
         )
     } else {
@@ -107,7 +137,7 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
             topBar = {
                 QuantumHeader(
                     title = "Quantum Investment",
-                    subtitle = if (isAdminLoggedIn) "Admin Control Panel" else "Member Portal (${currentUser?.memberId})",
+                    subtitle = if (isAdminLoggedIn) "ADMIN CONTROL PANEL" else "${currentUser?.name?.takeIf { it.isNotBlank() } ?: "Member"}  •  ${currentUser?.memberId.orEmpty()}",
                     language = language,
                     currentTheme = appTheme,
                     isDarkMode = isDarkMode,
@@ -119,14 +149,13 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
             },
             bottomBar = {
                 if (isAdminLoggedIn) {
-                    // Admin Bottom Navigation Bar
                     NavigationBar(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = Color.White
                     ) {
                         NavigationBarItem(
                             selected = adminTab == 0,
-                            onClick = { adminTab = 0 },
+                            onClick = { navigateToAdminTab(0) },
                             icon = { Icon(Icons.Default.Dashboard, contentDescription = null) },
                             label = { Text(if (isHindi) "डैशबोर्ड" else "Overview", fontSize = 10.sp) },
                             colors = NavigationBarItemDefaults.colors(
@@ -141,7 +170,7 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
 
                         NavigationBarItem(
                             selected = adminTab == 1,
-                            onClick = { adminTab = 1 },
+                            onClick = { navigateToAdminTab(1) },
                             icon = { Icon(Icons.Default.People, contentDescription = null) },
                             label = { Text(if (isHindi) "सदस्य" else "Members", fontSize = 10.sp) },
                             colors = NavigationBarItemDefaults.colors(
@@ -156,7 +185,7 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
 
                         NavigationBarItem(
                             selected = adminTab == 2,
-                            onClick = { adminTab = 2 },
+                            onClick = { navigateToAdminTab(2) },
                             icon = { Icon(Icons.Default.Payments, contentDescription = null) },
                             label = { Text(if (isHindi) "भुगतान" else "Payments", fontSize = 10.sp) },
                             colors = NavigationBarItemDefaults.colors(
@@ -170,10 +199,10 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                         )
 
                         NavigationBarItem(
-                            selected = adminTab == 3,
-                            onClick = { adminTab = 3 },
-                            icon = { Icon(Icons.Default.PriceCheck, contentDescription = null) },
-                            label = { Text(if (isHindi) "रिपेमेंट" else "Repayments", fontSize = 10.sp) },
+                            selected = adminTab >= 3,
+                            onClick = { showAdminMoreSheet = true },
+                            icon = { Icon(Icons.Default.MoreHoriz, contentDescription = null) },
+                            label = { Text(if (isHindi) "और" else "More", fontSize = 10.sp) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = MaterialTheme.colorScheme.primary,
                                 selectedTextColor = MaterialTheme.colorScheme.secondary,
@@ -181,98 +210,40 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                                 unselectedIconColor = Color.LightGray,
                                 unselectedTextColor = Color.LightGray
                             ),
-                            modifier = Modifier.testTag("admin_nav_repayments")
+                            modifier = Modifier.testTag("admin_nav_more")
                         )
+                    }
 
-                        NavigationBarItem(
-                            selected = adminTab == 4,
-                            onClick = { adminTab = 4 },
-                            icon = { Icon(Icons.Default.TrendingUp, contentDescription = null) },
-                            label = { Text(if (isHindi) "SIP व एसेट" else "SIP & Assets", fontSize = 10.sp) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.secondary,
-                                indicatorColor = MaterialTheme.colorScheme.secondary,
-                                unselectedIconColor = Color.LightGray,
-                                unselectedTextColor = Color.LightGray
-                            ),
-                            modifier = Modifier.testTag("admin_nav_sip_assets")
-                        )
-
-                        NavigationBarItem(
-                            selected = adminTab == 5,
-                            onClick = { adminTab = 5 },
-                            icon = { Icon(Icons.Default.Summarize, contentDescription = null) },
-                            label = { Text(if (isHindi) "रिपोर्ट्स" else "Reports", fontSize = 10.sp) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.secondary,
-                                indicatorColor = MaterialTheme.colorScheme.secondary,
-                                unselectedIconColor = Color.LightGray,
-                                unselectedTextColor = Color.LightGray
-                            ),
-                            modifier = Modifier.testTag("admin_nav_reports")
-                        )
-
-                        NavigationBarItem(
-                            selected = adminTab == 6,
-                            onClick = { adminTab = 6 },
-                            icon = { Icon(Icons.Default.AdminPanelSettings, contentDescription = null) },
-                            label = { Text(if (isHindi) "ऑडिट" else "Audit Logs", fontSize = 10.sp) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.secondary,
-                                indicatorColor = MaterialTheme.colorScheme.secondary,
-                                unselectedIconColor = Color.LightGray,
-                                unselectedTextColor = Color.LightGray
-                            ),
-                            modifier = Modifier.testTag("admin_nav_audit")
-                        )
-
-                        NavigationBarItem(
-                            selected = adminTab == 7,
-                            onClick = { adminTab = 7 },
-                            icon = { Icon(Icons.Default.CloudSync, contentDescription = null) },
-                            label = { Text(if (isHindi) "सिंक" else "Sync", fontSize = 10.sp) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.secondary,
-                                indicatorColor = MaterialTheme.colorScheme.secondary,
-                                unselectedIconColor = Color.LightGray,
-                                unselectedTextColor = Color.LightGray
-                            ),
-                            modifier = Modifier.testTag("admin_nav_sync")
-                        )
-
-                        NavigationBarItem(
-                            selected = adminTab == 8,
-                            onClick = { adminTab = 8 },
-                            icon = { Icon(Icons.Default.AccountTree, contentDescription = null) },
-                            label = { Text(if (isHindi) "कमीशन" else "Commission", fontSize = 10.sp) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.secondary,
-                                indicatorColor = MaterialTheme.colorScheme.secondary,
-                                unselectedIconColor = Color.LightGray,
-                                unselectedTextColor = Color.LightGray
-                            ),
-                            modifier = Modifier.testTag("admin_nav_commission")
-                        )
-
-                        NavigationBarItem(
-                            selected = adminTab == 9,
-                            onClick = { adminTab = 9 },
-                            icon = { Icon(Icons.Default.SmartToy, contentDescription = null) },
-                            label = { Text(if (isHindi) "एआई एजेंट" else "AI Agent", fontSize = 10.sp) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.secondary,
-                                indicatorColor = MaterialTheme.colorScheme.secondary,
-                                unselectedIconColor = Color.LightGray,
-                                unselectedTextColor = Color.LightGray
-                            ),
-                            modifier = Modifier.testTag("admin_nav_ai_agent")
-                        )
+                    if (showAdminMoreSheet) {
+                        ModalBottomSheet(
+                            onDismissRequest = { showAdminMoreSheet = false },
+                            modifier = Modifier.testTag("admin_more_sheet")
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .padding(bottom = 24.dp)
+                            ) {
+                                Text(
+                                    text = if (isHindi) "अन्य विकल्प" else "More options",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
+                                )
+                                adminMoreItems(isHindi).forEach { item ->
+                                    NavigationDrawerItem(
+                                        label = { Text(item.label) },
+                                        selected = adminTab == item.tab,
+                                        onClick = { navigateToAdminTab(item.tab) },
+                                        icon = { Icon(item.icon, contentDescription = null) },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag(item.testTag),
+                                        shape = MaterialTheme.shapes.medium
+                                    )
+                                }
+                            }
+                        }
                     }
                 } else {
                     // User Bottom Navigation Bar
@@ -338,6 +309,44 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                         )
 
                         NavigationBarItem(
+                            selected = userTab == 4 && !showPlanHistoryScreen && !showUserPortfolioScreen,
+                            onClick = {
+                                userTab = 4
+                                showPlanHistoryScreen = false
+                                showUserPortfolioScreen = false
+                            },
+                            icon = { Icon(Icons.Default.Calculate, contentDescription = null) },
+                            label = { Text(if (isHindi) "कैलकुलेटर" else "Calculators", fontSize = 10.sp) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.secondary,
+                                indicatorColor = MaterialTheme.colorScheme.secondary,
+                                unselectedIconColor = Color.LightGray,
+                                unselectedTextColor = Color.LightGray
+                            ),
+                            modifier = Modifier.testTag("user_nav_calculators")
+                        )
+
+                        NavigationBarItem(
+                            selected = userTab == 5 && !showPlanHistoryScreen && !showUserPortfolioScreen,
+                            onClick = {
+                                userTab = 5
+                                showPlanHistoryScreen = false
+                                showUserPortfolioScreen = false
+                            },
+                            icon = { Icon(Icons.Default.ShowChart, contentDescription = null) },
+                            label = { Text(if (isHindi) "ट्रेडिंग" else "Trading", fontSize = 10.sp) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.secondary,
+                                indicatorColor = MaterialTheme.colorScheme.secondary,
+                                unselectedIconColor = Color.LightGray,
+                                unselectedTextColor = Color.LightGray
+                            ),
+                            modifier = Modifier.testTag("user_nav_trading")
+                        )
+
+                        NavigationBarItem(
                             selected = userTab == 3 && !showPlanHistoryScreen && !showUserPortfolioScreen,
                             onClick = {
                                 userTab = 3
@@ -372,7 +381,12 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                     val statusFilter by viewModel.statusFilter.collectAsStateWithLifecycle()
                     val sheetConfig by viewModel.googleSheetConfig.collectAsStateWithLifecycle()
 
-                    if (showAdminSipScreen) {
+                    if (showAdminAssetScreen) {
+                        AdminAssetManagementScreen(
+                            viewModel = viewModel,
+                            onBack = { showAdminAssetScreen = false }
+                        )
+                    } else if (showAdminSipScreen) {
                         AdminAddSipScreen(
                             viewModel = viewModel,
                             onBack = { showAdminSipScreen = false }
@@ -422,8 +436,7 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                         when (adminTab) {
                             0 -> AdminDashboardScreen(
                                 onNavigateToBulkSip = { showAdminSipScreen = true },
-                                onNavigateToAssets = { showAdminSipScreen = true },
-                                onNavigateToAiAgent = { adminTab = 9 },
+                                onNavigateToAssets = { showAdminAssetScreen = true },
                                 allMembers = allMembers,
                                 allPlans = allPlans,
                                 allInstallments = allInstallments,
@@ -517,7 +530,9 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                                     )
                                 },
                                 onRecordNewPayment = { mId, pId, mNum, amt, pDate, txn, pType, rem ->
-                                    val matchingInst = allInstallments.find { it.memberId == mId && it.monthNumber == mNum }
+                                    val matchingInst = allInstallments.find {
+                                        it.memberId == mId && it.planId == pId && it.monthNumber == mNum
+                                    }
                                     if (matchingInst != null) {
                                         viewModel.updateInstallmentStatus(
                                             matchingInst,
@@ -582,21 +597,35 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                                 }
                             )
 
-                            8 -> AdminReferralScreen(
+                            8 -> AdminSchemeCommissionScreen(
                                 members = allMembers,
+                                entries = schemeCommissions,
                                 language = language,
-                                onUpdatePaidCommission = { memberId, paidAmount ->
-                                    viewModel.updateMemberPaidCommission(memberId, paidAmount)
+                                onRecordEarned = { memberId, amount, date, remarks ->
+                                    viewModel.recordSchemeCommission(memberId, amount, date, remarks)
+                                },
+                                onPayCommission = { memberId, amount, date, method, txn, remarks ->
+                                    viewModel.paySchemeCommission(memberId, amount, date, method, txn, remarks)
                                 }
                             )
 
-                            9 -> AdminAiAgentScreen(
-                                messages = agentMessages,
-                                isThinking = isAgentThinking,
+                            9 -> AdminSchemeCatalogScreen(
+                                schemes = schemes,
                                 language = language,
-                                onSendPrompt = { viewModel.sendAgentPrompt(it) },
-                                onClearHistory = { viewModel.clearAgentHistory() },
-                                onBack = { adminTab = 0 }
+                                onSave = { scheme -> viewModel.saveScheme(scheme) }
+                            )
+
+                            10 -> AdminTradingScreen(
+                                members = allMembers,
+                                trades = tradingTrades,
+                                commissions = tradingCommissions,
+                                language = language,
+                                onSaveTrade = { clientId, clientName, memberId, referralId, gross, charges, date, remarks, callback ->
+                                    viewModel.saveTradingTrade(clientId, clientName, memberId, referralId, gross, charges, date, remarks, callback)
+                                },
+                                onPayCommission = { commissionId, method, reference, date, callback ->
+                                    viewModel.payTradingCommission(commissionId, method, reference, date, callback)
+                                }
                             )
                         }
                     }
@@ -658,6 +687,15 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                                 language = language
                             )
 
+                            4 -> CalculatorsScreen(language = language)
+
+                            5 -> MemberTradingStatementScreen(
+                                member = user,
+                                trades = tradingTrades.filter { it.memberId.equals(user.memberId, true) || it.clientId.equals(user.memberId, true) },
+                                commissions = tradingCommissions.filter { it.referrerMemberId.equals(user.memberId, true) },
+                                language = language
+                            )
+
                             3 -> UserProfileScreen(
                                 user = user,
                                 language = language,
@@ -711,9 +749,10 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                 member = member,
                 nextPlanNumber = (viewModel.allPlans.value.filter { it.memberId == member.memberId }.maxOfOrNull { it.planNumber } ?: 0) + 1,
                 language = language,
+                schemes = schemes,
                 onDismiss = { memberForNewPlan = null },
-                onConfirm = { startDate ->
-                    viewModel.activateNewPlan(member.memberId, startDate) {}
+                onConfirm = { startDate, amount, duration ->
+                    viewModel.activateNewPlan(member.memberId, startDate, amount, duration) {}
                 }
             )
         }
