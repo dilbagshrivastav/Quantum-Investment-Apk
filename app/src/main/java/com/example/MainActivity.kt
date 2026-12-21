@@ -87,6 +87,7 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
     val schemes by viewModel.schemes.collectAsStateWithLifecycle()
     val tradingTrades by viewModel.tradingTrades.collectAsStateWithLifecycle()
     val tradingCommissions by viewModel.tradingCommissions.collectAsStateWithLifecycle()
+    val memberDownlineMembers by viewModel.memberDownlineMembers.collectAsStateWithLifecycle()
     val schemeCommissions by viewModel.schemeCommissions.collectAsStateWithLifecycle()
     val loginSheetConfig by viewModel.googleSheetConfig.collectAsStateWithLifecycle()
 
@@ -681,8 +682,8 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
 
                             2 -> UserMyTeamScreen(
                                 user = user,
-                                teamMembers = teamMembers,
-                                allMembers = allMembers,
+                                teamMembers = memberDownlineMembers,
+                                allMembers = memberDownlineMembers + user,
                                 allInstallments = allInstallments,
                                 allPlans = allPlans,
                                 tradingCommissions = tradingCommissions,
