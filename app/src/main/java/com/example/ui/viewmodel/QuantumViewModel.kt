@@ -62,7 +62,9 @@ data class TradingCommissionModel(
     val date: String,
     val paidDate: String = "",
     val paymentMethod: String = "",
-    val transactionNumber: String = ""
+    val transactionNumber: String = "",
+    val paidAmount: Double = 0.0,
+    val balanceAmount: Double = 0.0
 )
 
 data class SchemeCommissionModel(
@@ -280,13 +282,14 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun payTradingCommission(commissionId: String, paymentMethod: String, transactionNumber: String, paidDate: String, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+    fun payTradingCommission(commissionId: String, amount: Double, paymentMethod: String, transactionNumber: String, paidDate: String, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
         viewModelScope.launch {
             val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
             val token = prefs.getString("admin_session_token", "").orEmpty()
             val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
             val payment = org.json.JSONObject().apply {
                 put("commissionId", commissionId)
+                put("amount", amount)
                 put("paymentMethod", paymentMethod.trim())
                 put("transactionNumber", transactionNumber.trim())
                 put("paidDate", paidDate.trim())
@@ -1638,7 +1641,9 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                         date = extractString(item, "date"),
                         paidDate = extractString(item, "paidDate"),
                         paymentMethod = extractString(item, "paymentMethod"),
-                        transactionNumber = extractString(item, "transactionNumber")
+                        transactionNumber = extractString(item, "transactionNumber"),
+                        paidAmount = parseToDouble(item, "paidAmount"),
+                        balanceAmount = parseToDouble(item, "balanceAmount", default = parseToDouble(item, "commissionAmount"))
                     ))
                 }
             }
