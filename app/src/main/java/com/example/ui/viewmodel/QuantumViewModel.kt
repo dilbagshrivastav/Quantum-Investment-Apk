@@ -161,9 +161,32 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         loadSavedAdminCredentials()
         loadSavedWinner()
         loadSavedAnnouncements()
+        viewModelScope.launch { restoreAdminSession() }
 
         // Google Sheet endpoint is configured explicitly by the administrator.
         // Never embed a private deployment URL or spreadsheet identifier in the APK.
+    }
+
+    private suspend fun restoreAdminSession() {
+        val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+        val token = prefs.getString("admin_session_token", "").orEmpty()
+        if (token.isBlank()) return
+        val config = repository.googleSheetConfig.firstOrNull()
+        val url = config?.webAppUrl.orEmpty()
+        if (url.isBlank()) return
+        val result = withTimeoutOrNull(15000L) { syncManager.fetchDataFromSheet(url, token) }
+        val json = result?.getOrNull()
+        if (json == null) {
+            prefs.edit().remove("admin_session_token").apply()
+            return
+        }
+        _adminUsername.value = prefs.getString("admin_username", "admin") ?: "admin"
+        _currentUser.value = MemberEntity(
+            memberId = "ADMIN001", name = _adminUsername.value, mobile = "",
+            joiningDate = "", passwordPin = "", isAdmin = true, status = "Active"
+        )
+        _isAdminLoggedIn.value = true
+        runCatching { parseAndApplySheetData(json) }
     }
 
     private fun loadSavedAdminCredentials() {
