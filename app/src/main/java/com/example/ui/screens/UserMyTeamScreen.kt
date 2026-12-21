@@ -187,9 +187,9 @@ fun UserMyTeamScreen(
 
                     Text(
                         text = if (isHindi)
-                            "नए सदस्यों को जोड़ें और हर नए सदस्य पर 3 स्तरों तक कमीशन प्राप्त करें (L1: ₹50, L2: ₹30, L3: ₹20)।"
+                            "अपने नेटवर्क से होने वाले ट्रेडिंग रेफरल पूल में हिस्सा पाएं: L1 50%, L2 30%, L3 20%। Paid और Balance Sheet रिकॉर्ड से दिखेंगे।"
                         else
-                            "Refer new members using your ID to earn 3-level commissions (L1: ₹50, L2: ₹30, L3: ₹20).",
+                            "Earn from the trading referral pool: L1 50%, L2 30%, L3 20%. Paid and balance totals are read from the Sheet ledger.",
                         fontSize = 11.sp,
                         color = Color.White.copy(alpha = 0.85f),
                         lineHeight = 15.sp
