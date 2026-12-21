@@ -131,6 +131,9 @@ fun AdminDashboardScreen(
         val target = maturityTarget(plan) ?: return@filter false
         completedPayoutByPlan[plan.planId].orEmpty().sumOf { it.amount } < target
     }
+    val completedPlansNeedingPayout = plansWithKnownLiability.filter {
+        it.status.equals("Completed", ignoreCase = true)
+    }
     // Only display liabilities whose maturity payout is explicitly known; never invent custom-plan returns.
     val totalOutstandingLiability = allPlans.sumOf { plan ->
         val target = maturityTarget(plan) ?: return@sumOf 0.0
