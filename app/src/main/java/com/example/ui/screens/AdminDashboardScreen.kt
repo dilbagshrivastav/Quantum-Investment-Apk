@@ -127,10 +127,9 @@ fun AdminDashboardScreen(
     fun maturityTarget(plan: PlanEntity): Double? =
         if (plan.monthlyAmount == 500.0 && plan.durationMonths == 24) 13000.0 else null
     val plansMissingMaturity = allPlans.filter { maturityTarget(it) == null }
-    val completedPlansNeedingPayout = allPlans.filter { plan ->
+    val plansWithKnownLiability = allPlans.filter { plan ->
         val target = maturityTarget(plan) ?: return@filter false
-        plan.status.equals("Completed", ignoreCase = true) &&
-            completedPayoutByPlan[plan.planId].orEmpty().sumOf { it.amount } < target
+        completedPayoutByPlan[plan.planId].orEmpty().sumOf { it.amount } < target
     }
     // Only display liabilities whose maturity payout is explicitly known; never invent custom-plan returns.
     val totalOutstandingLiability = allPlans.sumOf { plan ->
@@ -181,7 +180,11 @@ fun AdminDashboardScreen(
             "plans_completed" -> allPlans.filter { it.status == "Completed" }.map { plan -> "${memberMap[plan.memberId]?.name ?: plan.memberId} • Plan #${plan.planNumber}" }
             "payments_paid" -> paidInstallments.map { payment -> "${memberMap[payment.memberId]?.name ?: payment.memberId} • Month ${payment.monthNumber} • ₹${payment.amount} • ${payment.paymentDate.orEmpty()}" }
             "repayments_done" -> completedRepaymentsList.map { payment -> "${memberMap[payment.memberId]?.name ?: payment.memberId} • ₹${payment.amount} • ${payment.repaymentDate}" }
-            "repayments_pending" -> completedPlansNeedingPayout.map { plan -> "${memberMap[plan.memberId]?.name ?: plan.memberId} • Plan #${plan.planNumber} • ₹${maturityTarget(plan)?.toInt() ?: 0}" } + plansMissingMaturity.map { plan -> "${memberMap[plan.memberId]?.name ?: plan.memberId} • Plan #${plan.planNumber} • Maturity amount not recorded in Sheet" }
+            "repayments_pending" -> plansWithKnownLiability.map { plan ->
+                val paidOut = completedPayoutByPlan[plan.planId].orEmpty().sumOf { it.amount }
+                val remaining = ((maturityTarget(plan) ?: 0.0) - paidOut).coerceAtLeast(0.0)
+                "${memberMap[plan.memberId]?.name ?: plan.memberId} • Plan #${plan.planNumber} • ₹${remaining.toInt()} remaining"
+            } + plansMissingMaturity.map { plan -> "${memberMap[plan.memberId]?.name ?: plan.memberId} • Plan #${plan.planNumber} • Maturity amount not recorded in Sheet" }
             "balance" -> listOf("Collection: ₹${totalPaymentCollected}", "Repayment paid: ₹${totalRepaymentDone}", "Net collection balance: ₹${currentAvailableBalance}")
             else -> listOf("Known repayment pending: ₹${totalRepaymentPending}", "Plans missing a recorded maturity amount: ${plansMissingMaturity.size}", "Known liability only: ₹${totalOutstandingLiability}")
         }
