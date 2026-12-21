@@ -43,6 +43,7 @@ fun UserMyTeamScreen(
     allMembers: List<MemberEntity> = emptyList(),
     allInstallments: List<InstallmentEntity> = emptyList(),
     allPlans: List<PlanEntity> = emptyList(),
+    tradingCommissions: List<com.example.ui.viewmodel.TradingCommissionModel> = emptyList(),
     language: String = "en"
 ) {
     val context = LocalContext.current
@@ -59,13 +60,16 @@ fun UserMyTeamScreen(
     val level3Members = hierarchy.level3
 
     val total3LevelMembersCount = hierarchy.totalMembersCount
-    val totalEarnedCommission = hierarchy.earnedCommission
-    val l1Commission = level1Members.size * 50
-    val l2Commission = level2Members.size * 30
-    val l3Commission = level3Members.size * 20
-
-    val paidComm = hierarchy.paidCommission
-    val pendingComm = hierarchy.pendingCommission
+    // Commission totals are calculated from this member's authenticated Google Sheet ledger rows.
+    val memberCommissionRows = remember(tradingCommissions, user.memberId) {
+        tradingCommissions.filter { it.referrerMemberId.equals(user.memberId, ignoreCase = true) }
+    }
+    val totalEarnedCommission = memberCommissionRows.sumOf { it.commissionAmount }
+    val paidComm = memberCommissionRows.filter { it.status.equals("Paid", true) }.sumOf { it.commissionAmount }
+    val pendingComm = (totalEarnedCommission - paidComm).coerceAtLeast(0.0)
+    val l1Commission = memberCommissionRows.filter { it.level == 1 }.sumOf { it.commissionAmount }
+    val l2Commission = memberCommissionRows.filter { it.level == 2 }.sumOf { it.commissionAmount }
+    val l3Commission = memberCommissionRows.filter { it.level == 3 }.sumOf { it.commissionAmount }
 
     val allDownlineMembersWithLevel = remember(level1Members, level2Members, level3Members) {
         level1Members.map { Triple(it, "L1 (Direct)", 50) } +
@@ -90,7 +94,7 @@ fun UserMyTeamScreen(
     val totalTeamMonthsPaid = remember(teamInstallments) {
         teamInstallments.count { it.status == "Paid" }
     }
-    val totalTeamAmountPaid = totalTeamMonthsPaid * 500
+    val totalTeamAmountPaid = teamInstallments.filter { it.status.equals("Paid", true) }.sumOf { it.amount }
     val totalTeamPotentialAmount = allDownlineMemberIds.size * 12000
     val totalTeamAmountDue = (totalTeamPotentialAmount - totalTeamAmountPaid).coerceAtLeast(0)
 
