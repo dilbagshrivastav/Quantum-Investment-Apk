@@ -85,20 +85,6 @@ fun UserMyTeamScreen(
     // Detailed Passbook Dialog State for a specific downline member
     var selectedMemberForPassbook by remember { mutableStateOf<MemberEntity?>(null) }
 
-    // Calculate aggregated team installment stats
-    val allDownlineMemberIds = remember(allDownlineMembersWithLevel) {
-        allDownlineMembersWithLevel.map { it.first.memberId }.toSet()
-    }
-    val teamInstallments = remember(allInstallments, allDownlineMemberIds) {
-        allInstallments.filter { it.memberId in allDownlineMemberIds }
-    }
-    val totalTeamMonthsPaid = remember(teamInstallments) {
-        teamInstallments.count { it.status == "Paid" }
-    }
-    val totalTeamAmountPaid = teamInstallments.filter { it.status.equals("Paid", true) }.sumOf { it.amount }
-    val totalTeamPotentialAmount = allDownlineMemberIds.size * 12000
-    val totalTeamAmountDue = (totalTeamPotentialAmount - totalTeamAmountPaid).coerceAtLeast(0)
-
     val filteredDisplayMembers = remember(
         allDownlineMembersWithLevel,
         searchQuery,
@@ -322,15 +308,15 @@ fun UserMyTeamScreen(
                         }
                     }
 
-                    // Commission Rate Breakdown: L1 (₹50), L2 (₹30), L3 (₹20)
+                    // Trading Referral Pool Split: L1 50%, L2 30%, L3 20%
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         CommissionRateCard(
                             title = if (isHindi) "सीधी (L1)" else "Direct (L1)",
-                            rate = "₹50",
-                            count = level1Members.size,
+                            rate = "50%",
+                            count = memberCommissionRows.filter { it.level == 1 }.map { it.clientId }.distinct().size,
                             totalAmt = l1Commission,
                             color = EmeraldPaid,
                             modifier = Modifier.weight(1f)
@@ -338,8 +324,8 @@ fun UserMyTeamScreen(
 
                         CommissionRateCard(
                             title = if (isHindi) "2रा स्तर (L2)" else "Level 2 (L2)",
-                            rate = "₹30",
-                            count = level2Members.size,
+                            rate = "30%",
+                            count = memberCommissionRows.filter { it.level == 2 }.map { it.clientId }.distinct().size,
                             totalAmt = l2Commission,
                             color = NavyPrimary,
                             modifier = Modifier.weight(1f)
@@ -347,8 +333,8 @@ fun UserMyTeamScreen(
 
                         CommissionRateCard(
                             title = if (isHindi) "3रा स्तर (L3)" else "Level 3 (L3)",
-                            rate = "₹20",
-                            count = level3Members.size,
+                            rate = "20%",
+                            count = memberCommissionRows.filter { it.level == 3 }.map { it.clientId }.distinct().size,
                             totalAmt = l3Commission,
                             color = GoldAccent,
                             modifier = Modifier.weight(1f)
@@ -394,7 +380,7 @@ fun UserMyTeamScreen(
             }
         }
 
-        // 📊 3. TEAM INSTALLMENT OVERVIEW CARD (TOTAL COLLECTED / REMAINING)
+        // 📊 3. VERIFIED DOWNLINE COUNTS
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -404,60 +390,22 @@ fun UserMyTeamScreen(
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Default.PieChart, contentDescription = null, tint = NavyPrimary)
-                            Text(
-                                text = if (isHindi) "टीम किस्त सारांश (Team Installment Summary)" else "Team Installment Summary",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                color = NavyPrimary
-                            )
-                        }
-                        Surface(
-                            color = EmeraldPaid.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Text(
-                                text = "$totalTeamMonthsPaid Months Paid",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = EmeraldPaid,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
+                    Text(
+                        text = if (isHindi) "मेरी 3-स्तरीय डाउनलाइन" else "My 3-Level Downline",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = NavyPrimary
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TeamStatCard(title = "L1 Direct", value = level1Members.size.toString(), subtitle = "Members", color = EmeraldPaid, modifier = Modifier.weight(1f))
+                        TeamStatCard(title = "L2", value = level2Members.size.toString(), subtitle = "Members", color = NavyPrimary, modifier = Modifier.weight(1f))
+                        TeamStatCard(title = "L3", value = level3Members.size.toString(), subtitle = "Members", color = GoldAccent, modifier = Modifier.weight(1f))
                     }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        TeamStatCard(
-                            title = if (isHindi) "कुल डाउनलाइन" else "Total Members",
-                            value = "$total3LevelMembersCount",
-                            subtitle = "${level1Members.size} Direct",
-                            color = NavyPrimary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TeamStatCard(
-                            title = if (isHindi) "कुल जमा राशि" else "Total Paid",
-                            value = "₹$totalTeamAmountPaid",
-                            subtitle = "$totalTeamMonthsPaid x ₹500",
-                            color = EmeraldPaid,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    TeamStatCard(
-                        title = if (isHindi) "कुल बकाया राशि" else "Total Due",
-                        value = "₹$totalTeamAmountDue",
-                        subtitle = "Remaining",
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontal = true
+                    Text(
+                        text = if (isHindi) "कुल सदस्य: $total3LevelMembersCount • कमीशन की Paid और Balance रकम नीचे Sheet रिकॉर्ड से दिखाई गई है।"
+                        else "Total members: $total3LevelMembersCount • Commission paid and balance amounts below are read from the Sheet ledger.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -1102,7 +1050,7 @@ private fun CommissionRateCard(
     title: String,
     rate: String,
     count: Int,
-    totalAmt: Int,
+    totalAmt: Double,
     color: Color,
     modifier: Modifier = Modifier
 ) {
