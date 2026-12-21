@@ -614,7 +614,7 @@ function authenticateMember(request) {
   var nameIdxForDownline = findHeaderIndex(headers, ["name", "membername", "customername"], 1);
   var dateIdxForDownline = findHeaderIndex(headers, ["joiningdate", "date"], 4);
   var seenDownline = {};
-  var normalizeDownlineId = function(value) { return String(value || "").toLowerCase().replace(/\\s+/g, "").replace(/-/g, "").replace(/^qi/, ""); };
+  var normalizeDownlineId = function(value) { return String(value || "").toLowerCase().replace(/\s+/g, "").replace(/-/g, "").replace(/^qi/, ""); };
   var parentIds = [normalizeDownlineId(matched.memberId)];
   for (var levelNo = 1; levelNo <= 3; levelNo++) {
     var nextParentIds = [];
