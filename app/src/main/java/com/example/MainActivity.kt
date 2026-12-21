@@ -623,8 +623,8 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                                 onSaveTrade = { clientId, clientName, memberId, referralId, gross, charges, date, remarks, callback ->
                                     viewModel.saveTradingTrade(clientId, clientName, memberId, referralId, gross, charges, date, remarks, callback)
                                 },
-                                onPayCommission = { commissionId, method, reference, date, callback ->
-                                    viewModel.payTradingCommission(commissionId, method, reference, date, callback)
+                                onPayCommission = { commissionId, amount, method, reference, date, callback ->
+                                    viewModel.payTradingCommission(commissionId, amount, method, reference, date, callback)
                                 }
                             )
                         }
