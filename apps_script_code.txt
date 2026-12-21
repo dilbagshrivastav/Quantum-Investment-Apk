@@ -49,6 +49,7 @@ function doPost(e) {
     }
     if (request.action === "LOGOUT_ADMIN") {
       CacheService.getScriptCache().remove("qi_admin_session_" + String(request.sessionToken || ""));
+      PropertiesService.getScriptProperties().deleteProperty("QI_ADMIN_SESSION_" + String(request.sessionToken || ""));
       return jsonResponse({status:"SUCCESS", message:"Admin session closed."});
     }
     if (request.action === "UPSERT_WINNER") return upsertWinnerRecord(request);
@@ -125,13 +126,19 @@ function authenticateAdmin(request) {
   }
   cache.remove(key);
   var token = Utilities.getUuid() + Utilities.getUuid();
+  // Persist the opaque session token server-side for 30 days; app stores token, never password.
+  PropertiesService.getScriptProperties().setProperty("QI_ADMIN_SESSION_" + token, String(Date.now() + 30 * 24 * 60 * 60 * 1000));
   cache.put("qi_admin_session_" + token, "ADMIN", 21600);
   return jsonResponse({status:"SUCCESS", authenticated:true, sessionToken:token, username:savedUser});
 }
 
 function isValidAdminSession(token) {
   if (!token || String(token).length < 32) return false;
-  return CacheService.getScriptCache().get("qi_admin_session_" + String(token)) === "ADMIN";
+  var key = "QI_ADMIN_SESSION_" + String(token);
+  var expiry = Number(PropertiesService.getScriptProperties().getProperty(key) || "0");
+  if (expiry > Date.now()) return true;
+  if (expiry > 0) PropertiesService.getScriptProperties().deleteProperty(key);
+  return false;
 }
 
 function deleteSheetRecord(request) {
