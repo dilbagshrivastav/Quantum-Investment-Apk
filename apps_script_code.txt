@@ -614,14 +614,16 @@ function authenticateMember(request) {
   var nameIdxForDownline = findHeaderIndex(headers, ["name", "membername", "customername"], 1);
   var dateIdxForDownline = findHeaderIndex(headers, ["joiningdate", "date"], 4);
   var seenDownline = {};
-  var parentIds = [matched.memberId.toLowerCase()];
+  var normalizeDownlineId = function(value) { return String(value || "").toLowerCase().replace(/\\s+/g, "").replace(/-/g, "").replace(/^qi/, ""); };
+  var parentIds = [normalizeDownlineId(matched.memberId)];
   for (var levelNo = 1; levelNo <= 3; levelNo++) {
     var nextParentIds = [];
     for (var di = 1; di < values.length; di++) {
       var downId = String(values[di][idIdx] || "").trim();
-      var downSponsor = String(values[di][sponsorIdxForDownline] || "").trim().toLowerCase();
-      if (!downId || seenDownline[downId.toLowerCase()] || parentIds.indexOf(downSponsor) < 0) continue;
-      seenDownline[downId.toLowerCase()] = true;
+      var normalizedDownId = normalizeDownlineId(downId);
+      var downSponsor = normalizeDownlineId(values[di][sponsorIdxForDownline]);
+      if (!downId || seenDownline[normalizedDownId] || parentIds.indexOf(downSponsor) < 0) continue;
+      seenDownline[normalizedDownId] = true;
       downlineMembers.push({
         memberId: downId,
         name: String(values[di][nameIdxForDownline] || "").trim(),
@@ -630,7 +632,7 @@ function authenticateMember(request) {
         status: String(values[di][statusIdx] || "Active").trim(),
         level: levelNo
       });
-      nextParentIds.push(downId.toLowerCase());
+      nextParentIds.push(normalizedDownId);
     }
     parentIds = nextParentIds;
   }
