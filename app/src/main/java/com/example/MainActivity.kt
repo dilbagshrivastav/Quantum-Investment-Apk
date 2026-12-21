@@ -684,6 +684,7 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                                 allMembers = allMembers,
                                 allInstallments = allInstallments,
                                 allPlans = allPlans,
+                                tradingCommissions = tradingCommissions,
                                 language = language
                             )
 
