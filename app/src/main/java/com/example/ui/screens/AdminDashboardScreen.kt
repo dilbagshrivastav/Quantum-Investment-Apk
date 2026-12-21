@@ -124,11 +124,16 @@ fun AdminDashboardScreen(
     // The known Quantum ₹500 x 24-month plan matures at ₹13,000; other plans use
     // their recorded principal until a separate maturity amount is defined.
     val completedPayoutByPlan = completedRepaymentsList.groupBy { it.planId }
+    fun maturityTarget(plan: PlanEntity): Double =
+        if (plan.monthlyAmount == 500.0 && plan.durationMonths == 24) 13000.0
+        else plan.monthlyAmount * plan.durationMonths
+    val completedPlansNeedingPayout = allPlans.filter { plan ->
+        plan.status.equals("Completed", ignoreCase = true) &&
+            completedPayoutByPlan[plan.planId].orEmpty().sumOf { it.amount } < maturityTarget(plan)
+    }
     val totalOutstandingLiability = allPlans.sumOf { plan ->
-        val principal = plan.monthlyAmount * plan.durationMonths
-        val contractualTarget = if (plan.monthlyAmount == 500.0 && plan.durationMonths == 24) 13000.0 else principal
         val paidOut = completedPayoutByPlan[plan.planId].orEmpty().sumOf { it.amount }
-        (contractualTarget - paidOut).coerceAtLeast(0.0)
+        (maturityTarget(plan) - paidOut).coerceAtLeast(0.0)
     }.toInt()
     val totalRepaymentPending = totalOutstandingLiability
 
@@ -168,7 +173,7 @@ fun AdminDashboardScreen(
             "members_all" -> nonAdminMembers.map { "${it.name} • ${it.memberId} • ${it.mobile}" }
             "members_active" -> nonAdminMembers.filter { member -> allPlans.any { it.memberId == member.memberId && it.status == "Active" } }.map { "${it.name} • ${it.memberId}" }
             "members_inactive" -> nonAdminMembers.filter { member -> allPlans.none { it.memberId == member.memberId && it.status == "Active" } && allPlans.none { it.memberId == member.memberId && it.status == "Completed" } }.map { "${it.name} • ${it.memberId}" }
-            "members_new" -> nonAdminMembers.filter { it.joiningDate.contains("2026") || it.joiningDate.contains("08-2026") }.map { "${it.name} • ${it.memberId} • ${it.joiningDate}" }
+            "members_new" -> nonAdminMembers.filter { it.joiningDate.contains(currentYear) }.map { "${it.name} • ${it.memberId} • ${it.joiningDate}" }
             "plans_running" -> allPlans.filter { it.status == "Active" }.map { plan -> "${memberMap[plan.memberId]?.name ?: plan.memberId} • Plan #${plan.planNumber} • ₹${plan.monthlyAmount}" }
             "plans_completed" -> allPlans.filter { it.status == "Completed" }.map { plan -> "${memberMap[plan.memberId]?.name ?: plan.memberId} • Plan #${plan.planNumber}" }
             "payments_paid" -> paidInstallments.map { payment -> "${memberMap[payment.memberId]?.name ?: payment.memberId} • Month ${payment.monthNumber} • ₹${payment.amount} • ${payment.paymentDate.orEmpty()}" }
