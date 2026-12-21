@@ -608,6 +608,33 @@ function authenticateMember(request) {
     }
   }
 
+  // Return only basic, non-sensitive identity fields for this member's 3-level downline.
+  var downlineMembers = [];
+  var sponsorIdxForDownline = findHeaderIndex(headers, ["sponsorid", "referralid", "sponsor", "referral", "refral"], 3);
+  var nameIdxForDownline = findHeaderIndex(headers, ["name", "membername", "customername"], 1);
+  var dateIdxForDownline = findHeaderIndex(headers, ["joiningdate", "date"], 4);
+  var seenDownline = {};
+  var parentIds = [matched.memberId.toLowerCase()];
+  for (var levelNo = 1; levelNo <= 3; levelNo++) {
+    var nextParentIds = [];
+    for (var di = 1; di < values.length; di++) {
+      var downId = String(values[di][idIdx] || "").trim();
+      var downSponsor = String(values[di][sponsorIdxForDownline] || "").trim().toLowerCase();
+      if (!downId || seenDownline[downId.toLowerCase()] || parentIds.indexOf(downSponsor) < 0) continue;
+      seenDownline[downId.toLowerCase()] = true;
+      downlineMembers.push({
+        memberId: downId,
+        name: String(values[di][nameIdxForDownline] || "").trim(),
+        sponsorId: String(values[di][sponsorIdxForDownline] || "").trim(),
+        joiningDate: String(values[di][dateIdxForDownline] || "").trim(),
+        status: String(values[di][statusIdx] || "Active").trim(),
+        level: levelNo
+      });
+      nextParentIds.push(downId.toLowerCase());
+    }
+    parentIds = nextParentIds;
+  }
+
   var sharedData = getAllDataForAdmin(ss);
   var memberSipTransactions = (sharedData.sip_transactions || []).filter(function(item) {
     return String(item.memberId || "").trim().toLowerCase() === matched.memberId.toLowerCase();
@@ -626,6 +653,7 @@ function authenticateMember(request) {
     plans:plans,
     payments:payments,
     installments:payments,
+    downlineMembers:downlineMembers,
     winners:sharedData.winners || [],
     announcements:sharedData.announcements || [],
     assets:sharedData.assets || [],
