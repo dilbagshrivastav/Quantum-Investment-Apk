@@ -39,7 +39,6 @@ import com.example.ui.viewmodel.AnnouncementModel
 fun AdminDashboardScreen(
     onNavigateToAssets: () -> Unit = {},
     onNavigateToBulkSip: () -> Unit = {},
-    onNavigateToAiAgent: () -> Unit = {},
     allMembers: List<MemberEntity> = emptyList(),
     allPlans: List<PlanEntity> = emptyList(),
     allInstallments: List<InstallmentEntity> = emptyList(),
@@ -75,6 +74,7 @@ fun AdminDashboardScreen(
     var showManageAnnouncementsDialog by remember { mutableStateOf(false) }
     var editingWinnerEntry by remember { mutableStateOf<WinnerModel?>(null) }
     var isNewWinnerEntry by remember { mutableStateOf(false) }
+    var selectedStatDetail by remember { mutableStateOf<String?>(null) }
 
     var winnerMemberIdInput by remember { mutableStateOf(thisMonthWinner?.memberId ?: "") }
     var winnerNameInput by remember { mutableStateOf(thisMonthWinner?.name ?: "") }
@@ -95,40 +95,54 @@ fun AdminDashboardScreen(
     // 1. Calculate Real-Time Dashboard Statistics
     val nonAdminMembers = allMembers.filter { !it.isAdmin }
     val totalMembers = nonAdminMembers.size
-    
+
     // Active Members = Jinka plan abhi running hai
     val activeMembers = nonAdminMembers.count { m -> allPlans.any { it.memberId == m.memberId && it.status == "Active" } }
-    
+
     // Completed Members = Jinka plan complete ho chuka hai
     val completedMembers = nonAdminMembers.count { m -> allPlans.any { it.memberId == m.memberId && it.status == "Completed" } && allPlans.none { it.memberId == m.memberId && it.status == "Active" } }
-    
+
     // Inactive Members = members who are neither active nor completed
     val inactiveMembers = totalMembers - activeMembers - completedMembers
 
-    val newMembersCount = nonAdminMembers.count { it.joiningDate.contains("2026") || it.joiningDate.contains("08-2026") }
+    val currentYear = java.time.LocalDate.now().year.toString()
+    val newMembersCount = nonAdminMembers.count { it.joiningDate.contains(currentYear) }
 
     val runningPlans = allPlans.count { it.status == "Active" }
     val completedPlans = allPlans.count { it.status == "Completed" }
 
     // Total Collection = Verified payments ka total
     val paidInstallments = allInstallments.filter { it.status == "Paid" }
-    val pendingInstallments = allInstallments.filter { it.status == "Pending" }
+    val pendingInstallments = allInstallments.filter { it.status.equals("Pending", true) || it.status.equals("Unpaid", true) }
     val totalPaymentCollected = paidInstallments.sumOf { it.amount }.toInt()
 
     // Total Repayment = Completed repayments ka total
     val completedRepaymentsList = allRepayments.filter { it.status == "Completed" }
     val totalRepaymentDone = completedRepaymentsList.sumOf { it.amount }.toInt()
 
-    // Pending Repayment = Members ko abhi diya jana baki amount
-    val repaidPlanIds = completedRepaymentsList.map { it.planId }.toSet()
-    val completedPlansNeedingPayout = allPlans.filter { p ->
-        p.status == "Completed" && p.planId !in repaidPlanIds
+    // Outstanding liability is calculated plan-by-plan, subtracting completed payouts.
+    // The known Quantum ₹500 x 24-month plan matures at ₹13,000; other plans use
+    // their recorded principal until a separate maturity amount is defined.
+    val completedPayoutByPlan = completedRepaymentsList.groupBy { it.planId }
+    fun maturityTarget(plan: PlanEntity): Double? =
+        if (plan.monthlyAmount == 500.0 && plan.durationMonths == 24) 13000.0 else null
+    val plansMissingMaturity = allPlans.filter { maturityTarget(it) == null }
+    val plansWithKnownLiability = allPlans.filter { plan ->
+        val target = maturityTarget(plan) ?: return@filter false
+        completedPayoutByPlan[plan.planId].orEmpty().sumOf { it.amount } < target
     }
-    // assuming maturity payout logic is roughly monthlyAmount * durationMonths or similar
-    val totalRepaymentPending = completedPlansNeedingPayout.sumOf { it.monthlyAmount * it.durationMonths }.toInt()
+    val completedPlansNeedingPayout = plansWithKnownLiability.filter {
+        it.status.equals("Completed", ignoreCase = true)
+    }
+    // Only display liabilities whose maturity payout is explicitly known; never invent custom-plan returns.
+    val totalOutstandingLiability = allPlans.sumOf { plan ->
+        val target = maturityTarget(plan) ?: return@sumOf 0.0
+        val paidOut = completedPayoutByPlan[plan.planId].orEmpty().sumOf { it.amount }
+        (target - paidOut).coerceAtLeast(0.0)
+    }.toInt()
+    val totalRepaymentPending = totalOutstandingLiability
 
     val currentAvailableBalance = totalPaymentCollected - totalRepaymentDone
-    val totalOutstandingLiability = totalRepaymentPending + (runningPlans * 12000)
 
     // Alerts logic
     val overdueInstallments = pendingInstallments.take(5)
@@ -156,6 +170,41 @@ fun AdminDashboardScreen(
 
             matchesSearch && matchesStatus
         }
+    }
+
+    if (selectedStatDetail != null) {
+        val key = selectedStatDetail!!
+        val detailRows = when (key) {
+            "members_all" -> nonAdminMembers.map { "${it.name} • ${it.memberId} • ${it.mobile}" }
+            "members_active" -> nonAdminMembers.filter { member -> allPlans.any { it.memberId == member.memberId && it.status == "Active" } }.map { "${it.name} • ${it.memberId}" }
+            "members_inactive" -> nonAdminMembers.filter { member -> allPlans.none { it.memberId == member.memberId && it.status == "Active" } && allPlans.none { it.memberId == member.memberId && it.status == "Completed" } }.map { "${it.name} • ${it.memberId}" }
+            "members_new" -> nonAdminMembers.filter { it.joiningDate.contains(currentYear) }.map { "${it.name} • ${it.memberId} • ${it.joiningDate}" }
+            "plans_running" -> allPlans.filter { it.status == "Active" }.map { plan -> "${memberMap[plan.memberId]?.name ?: plan.memberId} • Plan #${plan.planNumber} • ₹${plan.monthlyAmount}" }
+            "plans_completed" -> allPlans.filter { it.status == "Completed" }.map { plan -> "${memberMap[plan.memberId]?.name ?: plan.memberId} • Plan #${plan.planNumber}" }
+            "payments_paid" -> paidInstallments.map { payment -> "${memberMap[payment.memberId]?.name ?: payment.memberId} • Month ${payment.monthNumber} • ₹${payment.amount} • ${payment.paymentDate.orEmpty()}" }
+            "repayments_done" -> completedRepaymentsList.map { payment -> "${memberMap[payment.memberId]?.name ?: payment.memberId} • ₹${payment.amount} • ${payment.repaymentDate}" }
+            "repayments_pending" -> plansWithKnownLiability.map { plan ->
+                val paidOut = completedPayoutByPlan[plan.planId].orEmpty().sumOf { it.amount }
+                val remaining = ((maturityTarget(plan) ?: 0.0) - paidOut).coerceAtLeast(0.0)
+                "${memberMap[plan.memberId]?.name ?: plan.memberId} • Plan #${plan.planNumber} • ₹${remaining.toInt()} remaining"
+            } + plansMissingMaturity.map { plan -> "${memberMap[plan.memberId]?.name ?: plan.memberId} • Plan #${plan.planNumber} • Maturity amount not recorded in Sheet" }
+            "balance" -> listOf("Collection: ₹${totalPaymentCollected}", "Repayment paid: ₹${totalRepaymentDone}", "Net collection balance: ₹${currentAvailableBalance}")
+            else -> listOf("Known repayment pending: ₹${totalRepaymentPending}", "Plans missing a recorded maturity amount: ${plansMissingMaturity.size}", "Known liability only: ₹${totalOutstandingLiability}")
+        }
+        AlertDialog(
+            onDismissRequest = { selectedStatDetail = null },
+            title = { Text(if (isHindi) "विवरण सूची" else "Detailed Records", fontWeight = FontWeight.Bold) },
+            text = {
+                if (detailRows.isEmpty()) Text(if (isHindi) "कोई रिकॉर्ड नहीं मिला।" else "No records found.")
+                else LazyColumn(modifier = Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(detailRows) { row ->
+                        Text(row, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
+                        HorizontalDivider()
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { selectedStatDetail = null }) { Text(if (isHindi) "बंद करें" else "Close") } }
+        )
     }
 
     LazyColumn(
@@ -265,112 +314,6 @@ fun AdminDashboardScreen(
                 }
             }
         }
-
-        // 🤖 Autonomous In-App AI Agent Card
-        item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("admin_ai_agent_hero_card"),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)
-                ),
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.5.dp, GoldAccent),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Surface(
-                                shape = androidx.compose.foundation.shape.CircleShape,
-                                color = NavyPrimary,
-                                modifier = Modifier.size(42.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.SmartToy,
-                                        contentDescription = null,
-                                        tint = GoldAccent,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                            }
-
-                            Column {
-                                Text(
-                                    text = if (isHindi) "🤖 समिति एआई एजेंट (Zero Scripts)" else "🤖 Committee AI Agent (Zero Scripts)",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = if (isHindi) "बोलकर या लिखकर ऐप में सीधा बदलाव कराएं" else "Make direct in-app changes by voice or text",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        Surface(
-                            color = EmeraldPaid.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = if (isHindi) "ऑटोनोमस" else "Active",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = EmeraldPaid,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = if (isHindi)
-                            "अब आपको कोई गूगल ऐप्स स्क्रिप्ट बदलने की ज़रूरत नहीं है! एआई एजेंट आपके कहने पर नया सदस्य जोड़ने, किश्त पेड करने, विनर सेट करने व एसेट रेट अपडेट करने का काम सीधे ऐप में करता है।"
-                        else
-                            "No more script editing or code updates! The AI Agent directly adds members, marks payments, updates assets, and declares winners in your database on demand.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 18.sp
-                    )
-
-                    Button(
-                        onClick = onNavigateToAiAgent,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                            .testTag("open_ai_agent_btn"),
-                        colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp), tint = GoldAccent)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (isHindi) "एआई एजेंट से बदलाव कराएं (Open AI Agent)" else "Open AI Agent & Assistant",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            color = GoldAccent
-                        )
-                    }
-                }
-            }
-        }
-
 
         // 📢 Admin Announcement Management Card
         item {
@@ -528,12 +471,12 @@ fun AdminDashboardScreen(
                                     }
                                 }
                                 Text(
-                                    text = "${thisMonthWinner?.name ?: "Ramesh Kumar"} (${thisMonthWinner?.memberId ?: "QI1005"})",
+                                    text = "${thisMonthWinner?.name ?: if (isHindi) "अभी विजेता घोषित नहीं" else "No winner declared yet"}${thisMonthWinner?.memberId?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()})",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    text = "Prize: ${thisMonthWinner?.prizeAmount ?: "₹12,000"} • ${thisMonthWinner?.monthName ?: "August 2026"}",
+                                    text = "Prize: ${thisMonthWinner?.prizeAmount ?: "—"} • ${thisMonthWinner?.monthName ?: "—"}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -580,47 +523,6 @@ fun AdminDashboardScreen(
             }
         }
 
-        // Quick Admin Nav Shortcuts
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onNavigateToRepayments,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NavyPrimary)
-                ) {
-                    Icon(Icons.Default.PriceCheck, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(if (isHindi) "पेआउट्स" else "Repayments", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-
-                OutlinedButton(
-                    onClick = onNavigateToReports,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NavyPrimary)
-                ) {
-                    Icon(Icons.Default.Summarize, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(if (isHindi) "रिपोर्ट्स" else "Reports", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-
-                OutlinedButton(
-                    onClick = onNavigateToAuditLogs,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = NavyPrimary)
-                ) {
-                    Icon(Icons.Default.AdminPanelSettings, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(if (isHindi) "ऑडिट" else "Audit Logs", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-
         // Section 1: 11 Real-Time Statistics Cards Grid
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -631,7 +533,7 @@ fun AdminDashboardScreen(
                     color = NavyPrimary
                 )
 
-                // Row 1: Members Breakdown
+                // Two-column cards keep labels readable on narrow screens.
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -641,25 +543,41 @@ fun AdminDashboardScreen(
                         value = "$totalMembers",
                         icon = Icons.Default.Groups,
                         color = NavyPrimary,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        onClick = { selectedStatDetail = "members_all" }
                     )
                     StatCard(
                         title = if (isHindi) "सक्रिय सदस्य" else "Active Members",
                         value = "$activeMembers",
                         icon = Icons.Default.CheckCircle,
                         color = EmeraldPaid,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        onClick = { selectedStatDetail = "members_active" }
                     )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     StatCard(
                         title = if (isHindi) "निष्क्रिय सदस्य" else "Inactive Members",
                         value = "$inactiveMembers",
                         icon = Icons.Default.Block,
                         color = Color.Gray,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        onClick = { selectedStatDetail = "members_inactive" }
+                    )
+                    StatCard(
+                        title = if (isHindi) "नए सदस्य" else "New Members",
+                        value = "$newMembersCount",
+                        icon = Icons.Default.PersonAdd,
+                        color = NavyLight,
+                        modifier = Modifier.weight(1f),
+                        onClick = { selectedStatDetail = "members_new" }
                     )
                 }
 
-                // Row 2: Plans & Growth
+                // Row 2: Plans
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -669,21 +587,16 @@ fun AdminDashboardScreen(
                         value = "$runningPlans",
                         icon = Icons.Default.TrendingUp,
                         color = GoldAccent,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        onClick = { selectedStatDetail = "plans_running" }
                     )
                     StatCard(
                         title = if (isHindi) "पूर्ण प्लांस" else "Completed Plans",
                         value = "$completedPlans",
                         icon = Icons.Default.Verified,
                         color = EmeraldPaid,
-                        modifier = Modifier.weight(1f)
-                    )
-                    StatCard(
-                        title = if (isHindi) "नए सदस्य" else "New Members",
-                        value = "$newMembersCount",
-                        icon = Icons.Default.PersonAdd,
-                        color = NavyLight,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        onClick = { selectedStatDetail = "plans_completed" }
                     )
                 }
 
@@ -697,18 +610,20 @@ fun AdminDashboardScreen(
                         value = "₹$totalPaymentCollected",
                         icon = Icons.Default.AccountBalanceWallet,
                         color = EmeraldPaid,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        onClick = { selectedStatDetail = "payments_paid" }
                     )
                     StatCard(
                         title = if (isHindi) "कुल रिपेमेंट पूर्ण" else "Total Repayment Done",
                         value = "₹$totalRepaymentDone",
                         icon = Icons.Default.MonetizationOn,
                         color = NavyPrimary,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        onClick = { selectedStatDetail = "repayments_done" }
                     )
                 }
 
-                // Row 4: Pending Repayments, Balance & Outstanding Liability
+                // Row 4: Pending Repayments and Available Balance
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -718,23 +633,27 @@ fun AdminDashboardScreen(
                         value = "₹$totalRepaymentPending",
                         icon = Icons.Default.HourglassTop,
                         color = AmberPending,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        onClick = { selectedStatDetail = "repayments_pending" }
                     )
                     StatCard(
-                        title = if (isHindi) "उपलब्ध बैलेंस" else "Available Balance",
+                        title = if (isHindi) "शुद्ध कलेक्शन बैलेंस" else "Net Collection Balance",
                         value = "₹$currentAvailableBalance",
                         icon = Icons.Default.AccountBalance,
                         color = GoldAccent,
-                        modifier = Modifier.weight(1f)
-                    )
-                    StatCard(
-                        title = if (isHindi) "कुल देनदारी" else "Outstanding Liability",
-                        value = "₹$totalOutstandingLiability",
-                        icon = Icons.Default.AssuredWorkload,
-                        color = Color.Red,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        onClick = { selectedStatDetail = "balance" }
                     )
                 }
+                // Outstanding Liability
+                StatCard(
+                    title = if (isHindi) "ज्ञात बकाया देनदारी" else "Known Outstanding Liability",
+                    value = "₹$totalOutstandingLiability",
+                    icon = Icons.Default.AssuredWorkload,
+                    color = Color.Red,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { selectedStatDetail = "liability" }
+                )
             }
         }
 
@@ -751,106 +670,47 @@ fun AdminDashboardScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
+                        OutlinedButton(
+                            onClick = onNavigateToAssets,
+                            modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (isHindi) "एसेट्स" else "Manage Assets", fontSize = 12.sp)
                         }
                         Button(
                             onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
+                            modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (isHindi) "बल्क SIP" else "Bulk SIP Entry", fontSize = 12.sp)
                         }
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = AmberPending)
-                            Text(
-                                text = if (isHindi) "महत्वपूर्ण अलर्ट्स" else "Important System Alerts",
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = NavyPrimary
-                            )
-                        }
+                        Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = AmberPending)
+                        Text(
+                            text = if (isHindi) "महत्वपूर्ण अलर्ट्स" else "Important System Alerts",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = NavyPrimary
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
 
                     if (overdueInstallments.isNotEmpty()) {
-                        Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("🔴", fontSize = 12.sp)
                             Text(
                                 text = if (isHindi) "भुगतान बकाया: ${overdueInstallments.size} किश्तें लंबित हैं।" else "Payment Due: ${overdueInstallments.size} installments are pending collection.",
@@ -863,35 +723,7 @@ fun AdminDashboardScreen(
                     }
 
                     if (completedPlansNeedingPayout.isNotEmpty()) {
-                        Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("🟡", fontSize = 12.sp)
                             Text(
                                 text = if (isHindi) "रिपेमेंट ड्यू: ${completedPlansNeedingPayout.size} सदस्यों का प्लान परिपक्व हो चुका है।" else "Repayment Pending: ${completedPlansNeedingPayout.size} member plans matured and ready for payout.",
@@ -904,35 +736,7 @@ fun AdminDashboardScreen(
                     }
 
                     if (completedPlans > 0) {
-                        Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("🟢", fontSize = 12.sp)
                             Text(
                                 text = if (isHindi) "प्लांस पूर्ण: $completedPlans प्लांस सफलतापूर्वक पूरे हुए।" else "Plan Completed: $completedPlans plans completed full 24-month cycle.",
@@ -944,35 +748,7 @@ fun AdminDashboardScreen(
                     }
 
                     if (newMembersCount > 0) {
-                        Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("🔵", fontSize = 12.sp)
                             Text(
                                 text = if (isHindi) "नए सदस्य: $newMembersCount नए सदस्य दर्ज हुए।" else "New Members: $newMembersCount new registered members in this session.",
@@ -1047,67 +823,13 @@ fun AdminDashboardScreen(
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
+
                     Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
+
                     Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1124,34 +846,7 @@ fun AdminDashboardScreen(
 
                         Spacer(modifier = Modifier.height(6.dp))
 
-                        Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
+
                     Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1298,34 +993,7 @@ fun AdminDashboardScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
+
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("🏆", fontSize = 20.sp)
                         Text(
@@ -1397,68 +1065,14 @@ fun AdminDashboardScreen(
                                 border = BorderStroke(1.dp, if (isActive) GoldAccent else Color.LightGray.copy(alpha = 0.4f))
                             ) {
                                 Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
+
                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column {
-                                            Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
+
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 if (isActive) {
                                                     Text("👑", fontSize = 14.sp)
@@ -1497,34 +1111,7 @@ fun AdminDashboardScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
 
-                                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
+
                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.End,
@@ -1673,34 +1260,7 @@ fun AdminDashboardScreen(
                         shape = RoundedCornerShape(8.dp)
                     )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { /* Navigate to Assets */ },
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                        Button(
-                            onClick = onNavigateToBulkSip,
-                            modifier = Modifier
-                                .weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Bulk SIP Entry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Manage Assets", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -1777,5 +1337,40 @@ fun AdminDashboardScreen(
                 onSetActiveAnnouncement?.invoke(ann)
             }
         )
+    }
+}
+
+
+@Composable
+private fun AdminActionTile(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    backgroundColor: Color,
+    iconColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.height(112.dp).clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = backgroundColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Surface(
+                shape = RoundedCornerShape(15.dp),
+                color = Color.White.copy(alpha = 0.78f),
+                modifier = Modifier.size(48.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = title, tint = iconColor, modifier = Modifier.size(28.dp))
+                }
+            }
+            Text(title, color = Color(0xFF172033), fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+        }
     }
 }

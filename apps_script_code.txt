@@ -1,23 +1,308 @@
+function menuInitSheets() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  ensureAll7SheetsExist(ss);
+  ss.toast("All Quantum Investment sheets are ready.", "Quantum Investment", 5);
+}
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu("Quantum Investment")
+    .addItem("Set / Change Admin Login", "setQuantumAdminCredentials")
+    .addItem("Create / Verify All 7 Tabs", "menuInitSheets")
+    .addToUi();
+}
+
 function doGet(e) {
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
-    ensureAll7SheetsExist(ss);
 
-    if (e && e.parameter && e.parameter.data) {
-      return processSyncData(ss, e.parameter.data);
+    // All privileged reads and writes must use POST with a server-issued admin session.
+    if (e && e.parameter && (e.parameter.data || e.parameter.action)) {
+      return jsonResponse({status:"ERROR", code:"POST_REQUIRED", message:"Use the authenticated POST endpoint."});
     }
 
-    var action = e && e.parameter ? e.parameter.action : "";
+    return ContentService.createTextOutput(JSON.stringify({
+      status: "SUCCESS",
+      message: "Google Apps Script Backend Active and Ready!"
+    })).setMimeType(ContentService.MimeType.JSON);
 
-    if (action === "initAllSheets") {
-      ensureAll7SheetsExist(ss);
-      return ContentService.createTextOutput(JSON.stringify({
-        status: "SUCCESS",
-        message: "All 7 sheets created and verified successfully in Google Spreadsheet!"
-      })).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({
+      status: "ERROR",
+      message: err.toString()
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function doPost(e) {
+  try {
+    var rawData = e && e.postData && e.postData.contents ? e.postData.contents : "";
+    if (!rawData && e && e.parameter && e.parameter.data) rawData = e.parameter.data;
+    if (!rawData) return jsonResponse({status:"ERROR", message:"No request payload provided."});
+
+    var request = JSON.parse(rawData);
+    if (request.action === "AUTH_MEMBER") return authenticateMember(request);
+    if (request.action === "CHANGE_MEMBER_PIN") return changeMemberPin(request);
+    if (request.action === "AUTH_ADMIN") return authenticateAdmin(request);
+    // Every administrative read/write below this point requires a valid server session.
+    if (!isValidAdminSession(request.sessionToken)) {
+      return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
     }
+    if (request.action === "LOGOUT_ADMIN") {
+      CacheService.getScriptCache().remove("qi_admin_session_" + String(request.sessionToken || ""));
+      PropertiesService.getScriptProperties().deleteProperty("QI_ADMIN_SESSION_" + String(request.sessionToken || ""));
+      return jsonResponse({status:"SUCCESS", message:"Admin session closed."});
+    }
+    if (request.action === "UPSERT_WINNER") return upsertWinnerRecord(request);
+    if (request.action === "UPSERT_SCHEME") return upsertSchemeRecord(request);
+    if (request.action === "SAVE_TRADING_TRADE") return saveTradingTrade(request);
+    if (request.action === "RECORD_SCHEME_COMMISSION") return recordSchemeCommission(request);
+    if (request.action === "PAY_SCHEME_COMMISSION") return paySchemeCommission(request);
+    if (request.action === "PAY_TRADING_COMMISSION") return payTradingCommission(request);
+    if (request.action === "GET_ALL_DATA") return jsonResponse(getAllDataForAdmin(SpreadsheetApp.getActiveSpreadsheet()));
+    if (request.action === "INIT_ALL_SHEETS") {
+      ensureAll7SheetsExist(SpreadsheetApp.getActiveSpreadsheet());
+      return jsonResponse({status:"SUCCESS", message:"All Quantum Investment sheets created and verified successfully."});
+    }
+    if (request.action === "UPDATE_ADMIN_CREDENTIALS") return updateAdminCredentials(request);
+    if (request.action === "DELETE_MEMBER") return deleteMemberFromSheets(request);
+    if (request.action === "DELETE_RECORD") return deleteSheetRecord(request);
+    delete request.sessionToken;
+    return processSyncData(SpreadsheetApp.getActiveSpreadsheet(), JSON.stringify(request));
+  } catch (err) {
+    return jsonResponse({status:"ERROR", message:String(err)});
+  }
+}
 
-    if (action === "getAllData" || action === "getPayments" || action === "getData") {
+function jsonResponse(value) {
+  return ContentService.createTextOutput(JSON.stringify(value))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function setQuantumAdminCredentials() {
+  var ui = SpreadsheetApp.getUi();
+  var userPrompt = ui.prompt("Quantum Investment Admin", "Enter a new admin username:", ui.ButtonSet.OK_CANCEL);
+  if (userPrompt.getSelectedButton() !== ui.Button.OK) return;
+  var username = String(userPrompt.getResponseText() || "").trim();
+  if (username.length < 3) {
+    ui.alert("Username must contain at least 3 characters.");
+    return;
+  }
+  var passPrompt = ui.prompt("Quantum Investment Admin", "Enter a strong admin password (at least 10 characters):", ui.ButtonSet.OK_CANCEL);
+  if (passPrompt.getSelectedButton() !== ui.Button.OK) return;
+  var password = String(passPrompt.getResponseText() || "");
+  if (password.length < 10) {
+    ui.alert("Password must contain at least 10 characters.");
+    return;
+  }
+  var salt = Utilities.getUuid();
+  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + ":" + password, Utilities.Charset.UTF_8);
+  PropertiesService.getScriptProperties().setProperties({
+    QI_ADMIN_USERNAME: username,
+    QI_ADMIN_SALT: salt,
+    QI_ADMIN_HASH: Utilities.base64Encode(digest)
+  }, true);
+  ui.alert("Admin login saved securely in Apps Script properties. The password is not stored in plain text.");
+}
+
+function authenticateAdmin(request) {
+  var username = "admin";
+  var password = String(request.password || "");
+  var props = PropertiesService.getScriptProperties();
+  var savedUser = props.getProperty("QI_ADMIN_USERNAME") || "";
+  var salt = props.getProperty("QI_ADMIN_SALT") || "";
+  var savedHash = props.getProperty("QI_ADMIN_HASH") || "";
+  if (!savedUser || !salt || !savedHash) {
+    return jsonResponse({status:"ERROR", message:"Admin login is not configured. Run 'Set Admin Login' from the Quantum Investment menu in Apps Script."});
+  }
+  var cache = CacheService.getScriptCache();
+  var key = "admin_login_" + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, username.toLowerCase())).substring(0, 40);
+  var attempts = Number(cache.get(key) || "0");
+  if (attempts >= 5) return jsonResponse({status:"ERROR", message:"Too many admin login attempts. Try again in 15 minutes."});
+  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + ":" + password, Utilities.Charset.UTF_8);
+  var suppliedHash = Utilities.base64Encode(digest);
+  if (suppliedHash !== savedHash) {
+    cache.put(key, String(attempts + 1), 900);
+    return jsonResponse({status:"ERROR", message:"Invalid administrator username or password."});
+  }
+  cache.remove(key);
+  var token = Utilities.getUuid() + Utilities.getUuid();
+  // Persist the opaque session token server-side for 30 days; app stores token, never password.
+  PropertiesService.getScriptProperties().setProperty("QI_ADMIN_SESSION_" + token, String(Date.now() + 30 * 24 * 60 * 60 * 1000));
+  cache.put("qi_admin_session_" + token, "ADMIN", 21600);
+  return jsonResponse({status:"SUCCESS", authenticated:true, sessionToken:token, username:savedUser});
+}
+
+function isValidAdminSession(token) {
+  if (!token || String(token).length < 32) return false;
+  var key = "QI_ADMIN_SESSION_" + String(token);
+  var expiry = Number(PropertiesService.getScriptProperties().getProperty(key) || "0");
+  if (expiry > Date.now()) return true;
+  if (expiry > 0) PropertiesService.getScriptProperties().deleteProperty(key);
+  return false;
+}
+
+function deleteSheetRecord(request) {
+  var type = String(request.recordType || "").trim().toUpperCase();
+  var recordId = String(request.recordId || "").trim();
+  if (!type || !recordId) return jsonResponse({status:"ERROR", message:"Record type and ID are required."});
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  ensureAll7SheetsExist(ss);
+  var sheetName = "";
+  var column = 1;
+  if (type === "PLAN") {
+    deleteRowsMatchingValue(ss.getSheetByName("Payments"), 2, recordId);
+    sheetName = "Plans";
+  } else if (type === "PAYMENT") {
+    sheetName = "Payments";
+  } else if (type === "ASSET") {
+    sheetName = "Assets";
+  } else if (type === "SIP") {
+    sheetName = "SIP_Transactions";
+  } else if (type === "WINNER") {
+    sheetName = "Winners";
+    column = 3;
+  } else if (type === "SCHEME") {
+    sheetName = "Schemes";
+    column = 1;
+  } else if (type === "ANNOUNCEMENT") {
+    sheetName = "Announcements";
+  } else {
+    return jsonResponse({status:"ERROR", message:"Unsupported record type."});
+  }
+  var sheet = ss.getSheetByName(sheetName);
+  if (!sheet || sheet.getLastRow() < 2) return jsonResponse({status:"ERROR", message:"Record was not found."});
+  var values = sheet.getRange(2, column, sheet.getLastRow() - 1, 1).getValues();
+  var deleted = 0;
+  for (var i = values.length - 1; i >= 0; i--) {
+    if (String(values[i][0] || "").trim().toLowerCase() === recordId.toLowerCase()) {
+      sheet.deleteRow(i + 2);
+      deleted++;
+    }
+  }
+  if (deleted === 0) return jsonResponse({status:"ERROR", message:"Record was not found."});
+  return jsonResponse({status:"SUCCESS", message:type + " record deleted from Google Sheet."});
+}
+
+function upsertWinnerRecord(request) {
+  ensureAll7SheetsExist(SpreadsheetApp.getActiveSpreadsheet());
+  var w = request.winner || {};
+  var memberId = String(w.memberId || "").trim();
+  var name = String(w.name || "").trim();
+  var monthName = String(w.monthName || "").trim();
+  var prizeAmount = String(w.prizeAmount || "").trim();
+  var dateAnnounced = String(w.dateAnnounced || "").trim();
+  var remarks = String(w.remarks || "").trim();
+  if (!memberId || !name || !monthName || !prizeAmount) {
+    return jsonResponse({status:"ERROR", message:"Member ID, winner name, draw/month and prize amount are required."});
+  }
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Winners");
+  if (!sheet) return jsonResponse({status:"ERROR", message:"Winners sheet is missing. Initialize sheets first."});
+  var rows = sheet.getDataRange().getValues();
+  var targetRow = -1;
+  var originalMonth = String(request.originalMonthName || "").trim();
+  for (var i = rows.length - 1; i >= 1; i--) {
+    var existingMonth = String(rows[i][2] || "").trim();
+    if (existingMonth.toLowerCase() === monthName.toLowerCase()) targetRow = i + 1;
+    if (originalMonth && originalMonth.toLowerCase() !== monthName.toLowerCase() && existingMonth.toLowerCase() === originalMonth.toLowerCase()) {
+      sheet.deleteRow(i + 1);
+      if (targetRow > i + 1) targetRow--;
+    }
+  }
+  if (request.setActive === true) {
+    var currentRows = sheet.getDataRange().getValues();
+    for (var j = 1; j < currentRows.length; j++) sheet.getRange(j + 1, 7).setValue(false);
+  }
+  var row = [memberId, name, monthName, prizeAmount, dateAnnounced || new Date().toLocaleDateString("en-GB"), remarks, request.setActive === false ? "FALSE" : "TRUE"];
+  if (targetRow > 0) sheet.getRange(targetRow, 1, 1, row.length).setValues([row]);
+  else sheet.appendRow(row);
+  return jsonResponse({status:"SUCCESS", message:"Winner saved to Google Sheet."});
+}
+
+function upsertSchemeRecord(request) {
+  ensureAll7SheetsExist(SpreadsheetApp.getActiveSpreadsheet());
+  var item = request.scheme || {};
+  var schemeId = String(item.schemeId || "").trim();
+  var name = String(item.name || "").trim();
+  var monthlyAmount = Number(item.monthlyAmount);
+  var durationMonths = Number(item.durationMonths);
+  var expectedReturn = Number(item.expectedReturn || 0);
+  var description = String(item.description || "").trim();
+  var status = String(item.status || "Active").trim();
+  if (!name || !isFinite(monthlyAmount) || monthlyAmount <= 0 || !isFinite(durationMonths) || durationMonths < 1 || durationMonths > 600 || !isFinite(expectedReturn) || expectedReturn < 0 || expectedReturn > 1000) {
+    return jsonResponse({status:"ERROR", message:"Enter a scheme name, valid monthly amount, duration (1-600 months) and expected return (0-1000%)."});
+  }
+  if (!schemeId) schemeId = "SCH_" + Utilities.getUuid();
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Schemes");
+  if (!sheet) return jsonResponse({status:"ERROR", message:"Schemes sheet is missing. Initialize sheets first."});
+  var rows = sheet.getDataRange().getValues();
+  var targetRow = -1;
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][0] || "").trim() === schemeId) { targetRow = i + 1; break; }
+  }
+  var created = targetRow > 0 ? (rows[targetRow - 1][7] || "") : new Date().toLocaleDateString("en-GB");
+  var values = [schemeId, name, monthlyAmount, durationMonths, expectedReturn, description, status, created];
+  if (targetRow > 0) sheet.getRange(targetRow, 1, 1, values.length).setValues([values]);
+  else sheet.appendRow(values);
+  return jsonResponse({status:"SUCCESS", message:"Scheme saved to Google Sheet.", schemeId:schemeId});
+}
+
+function deleteMemberFromSheets(request) {
+  var memberId = String(request.memberId || "").trim();
+  if (!memberId || memberId.toUpperCase() === "ADMIN001") {
+    return jsonResponse({status:"ERROR", message:"A valid member ID is required."});
+  }
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  ensureAll7SheetsExist(ss);
+  var memberSheet = ss.getSheetByName("Members");
+  var memberValues = memberSheet.getDataRange().getValues();
+  var idCol = findHeaderIndex(memberValues[0], ["memberid", "id", "memberno", "sno", "serial"], 0) + 1;
+  var memberRow = -1;
+  for (var i = 1; i < memberValues.length; i++) {
+    if (String(memberValues[i][idCol - 1] || "").trim().toLowerCase() === memberId.toLowerCase()) {
+      memberRow = i + 1;
+      break;
+    }
+  }
+  if (memberRow < 0) return jsonResponse({status:"ERROR", message:"Member was not found in Google Sheet."});
+
+  deleteRowsMatchingValue(ss.getSheetByName("Payments"), 3, memberId);
+  deleteRowsMatchingValue(ss.getSheetByName("Plans"), 2, memberId);
+  deleteRowsMatchingValue(ss.getSheetByName("SIP_Transactions"), 2, memberId);
+  memberSheet.deleteRow(memberRow);
+  return jsonResponse({status:"SUCCESS", message:"Member and associated sheet records deleted."});
+}
+
+function deleteRowsMatchingValue(sheet, columnNumber, targetValue) {
+  if (!sheet || sheet.getLastRow() < 2) return;
+  var values = sheet.getRange(2, columnNumber, sheet.getLastRow() - 1, 1).getValues();
+  for (var i = values.length - 1; i >= 0; i--) {
+    if (String(values[i][0] || "").trim().toLowerCase() === String(targetValue).trim().toLowerCase()) {
+      sheet.deleteRow(i + 2);
+    }
+  }
+}
+
+function updateAdminCredentials(request) {
+  var username = String(request.username || "").trim();
+  var password = String(request.password || "");
+  if (username.length < 3 || password.length < 10) {
+    return jsonResponse({status:"ERROR", message:"Admin username must be 3+ characters and password must be 10+ characters."});
+  }
+  var salt = Utilities.getUuid();
+  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + ":" + password, Utilities.Charset.UTF_8);
+  PropertiesService.getScriptProperties().setProperties({
+    QI_ADMIN_USERNAME: username,
+    QI_ADMIN_SALT: salt,
+    QI_ADMIN_HASH: Utilities.base64Encode(digest)
+  }, true);
+  CacheService.getScriptCache().remove("qi_admin_session_" + String(request.sessionToken || ""));
+  PropertiesService.getScriptProperties().deleteProperty("QI_ADMIN_SESSION_" + String(request.sessionToken || ""));
+  return jsonResponse({status:"SUCCESS", message:"Admin credentials updated."});
+}
+
+function getAllDataForAdmin(ss) {
+  ensureAll7SheetsExist(ss);
+
       var mSheet = ss.getSheetByName("Members");
       var mData = mSheet ? mSheet.getDataRange().getValues() : [];
       var mList = [];
@@ -42,7 +327,6 @@ function doGet(e) {
               mobile: String(row[mobIdx] !== undefined ? row[mobIdx] : "").trim(),
               sponsorId: String(row[spIdx] !== undefined ? row[spIdx] : "").trim(),
               joiningDate: String(row[dateIdx] !== undefined ? row[dateIdx] : "").trim(),
-              passwordPin: String(row[pinIdx] !== undefined ? row[pinIdx] : "12345").trim(),
               status: String(row[statIdx] !== undefined ? row[statIdx] : "Active").trim(),
               photoUri: String(row[photoIdx] !== undefined ? row[photoIdx] : "").trim()
             });
@@ -169,8 +453,7 @@ function doGet(e) {
           }
         }
       }
-
-      return ContentService.createTextOutput(JSON.stringify({
+      return {
         status: "SUCCESS",
         members: mList,
         plans: pList,
@@ -179,50 +462,411 @@ function doGet(e) {
         winners: wList,
         announcements: aList,
         assets: astList,
-        sip_transactions: sipList
-      })).setMimeType(ContentService.MimeType.JSON);
-    }
-
-    return ContentService.createTextOutput(JSON.stringify({
-      status: "SUCCESS",
-      message: "Google Apps Script Backend Active and Ready!"
-    })).setMimeType(ContentService.MimeType.JSON);
-
-  } catch (err) {
-    return ContentService.createTextOutput(JSON.stringify({
-      status: "ERROR",
-      message: err.toString()
-    })).setMimeType(ContentService.MimeType.JSON);
-  }
+        sip_transactions: sipList,
+        schemes: getSchemeList(ss),
+        tradingTrades: getTradingTradeList(ss),
+        tradingCommissions: getTradingCommissionList(ss),
+                    schemeCommissions: getSchemeCommissionList(ss)
+      };
 }
 
-function doPost(e) {
-  try {
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    ensureAll7SheetsExist(ss);
-
-    var rawData = "";
-    if (e && e.postData && e.postData.contents) {
-      rawData = e.postData.contents;
-    } else if (e && e.parameter && e.parameter.data) {
-      rawData = e.parameter.data;
-    }
-
-    if (!rawData) {
-      return ContentService.createTextOutput(JSON.stringify({
-        status: "ERROR",
-        message: "No data payload provided in request"
-      })).setMimeType(ContentService.MimeType.JSON);
-    }
-
-    return processSyncData(ss, rawData);
-
-  } catch (err) {
-    return ContentService.createTextOutput(JSON.stringify({
-      status: "ERROR",
-      message: err.toString()
-    })).setMimeType(ContentService.MimeType.JSON);
+function changeMemberPin(request) {
+  var memberId = String(request.memberId || "").trim();
+  var currentPin = String(request.currentPin || "").trim();
+  var newPin = String(request.newPin || "").trim();
+  if (!memberId || !currentPin || newPin.length < 4) {
+    return jsonResponse({status:"ERROR", message:"Member ID, current PIN and a new PIN of at least 4 characters are required."});
   }
+  var cache = CacheService.getScriptCache();
+  var key = "member_pin_change_" + Utilities.base64EncodeWebSafe(
+    Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, memberId.toLowerCase())
+  ).substring(0, 40);
+  var attempts = Number(cache.get(key) || "0");
+  if (attempts >= 5) return jsonResponse({status:"ERROR", message:"Too many PIN change attempts. Try again in 15 minutes."});
+
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("Members");
+  var values = sheet.getDataRange().getValues();
+  if (values.length < 2) return jsonResponse({status:"ERROR", message:"Member account not found."});
+  var headers = values[0];
+  var idIdx = findHeaderIndex(headers, ["memberid", "id", "memberno", "sno", "serial"], 0);
+  var pinIdx = findHeaderIndex(headers, ["passwordpin", "password", "pin"], 5);
+  for (var i = 1; i < values.length; i++) {
+    if (String(values[i][idIdx] || "").trim().toLowerCase() === memberId.toLowerCase()) {
+      if (String(values[i][pinIdx] || "").trim() !== currentPin) {
+        cache.put(key, String(attempts + 1), 900);
+        return jsonResponse({status:"ERROR", message:"Current PIN is incorrect."});
+      }
+      sheet.getRange(i + 1, pinIdx + 1).setValue(newPin);
+      cache.remove(key);
+      return jsonResponse({status:"SUCCESS", message:"Member PIN updated successfully."});
+    }
+  }
+  cache.put(key, String(attempts + 1), 900);
+  return jsonResponse({status:"ERROR", message:"Member account not found or current PIN is incorrect."});
+}
+
+function authenticateMember(request) {
+  var identifier = String(request.identifier || "").trim().toLowerCase();
+  var pin = String(request.pin || "").trim();
+  if (!identifier || pin.length < 4) {
+    return jsonResponse({status:"ERROR", message:"A valid Member ID and PIN of at least 4 characters are required."});
+  }
+
+  var cache = CacheService.getScriptCache();
+  var throttleKey = "member_login_" + Utilities.base64EncodeWebSafe(
+    Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, identifier)
+  ).substring(0, 40);
+  var attempts = Number(cache.get(throttleKey) || "0");
+  if (attempts >= 5) {
+    return jsonResponse({status:"ERROR", message:"Too many attempts. Please try again after 15 minutes."});
+  }
+
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName("Members");
+  var values = sheet.getDataRange().getValues();
+  if (values.length < 2) {
+    cache.put(throttleKey, String(attempts + 1), 900);
+    return jsonResponse({status:"ERROR", message:"Account not found or PIN incorrect."});
+  }
+
+  var headers = values[0];
+  var idIdx = findHeaderIndex(headers, ["memberid", "id", "memberno", "sno", "serial", "सदस्यid", "सदस्यकोड", "क्र"], 0);
+  var nameIdx = findHeaderIndex(headers, ["name", "membername", "customername", "नाम", "सदस्यनाम"], 1);
+  var mobIdx = findHeaderIndex(headers, ["mobile", "phone", "contact", "mobileno", "फोन", "मोबाइल"], 2);
+  var pinIdx = findHeaderIndex(headers, ["passwordpin", "password", "pin", "पासवर्ड", "पिन"], 5);
+  var statusIdx = findHeaderIndex(headers, ["status", "स्थिति"], 6);
+  var photoIdx = findHeaderIndex(headers, ["photo", "photouri", "profilepic", "image", "avatar", "फोटो", "पिक"], 7);
+  var matched = null;
+
+  for (var i = 1; i < values.length; i++) {
+    var row = values[i];
+    var memberId = String(row[idIdx] || "").trim();
+    var name = String(row[nameIdx] || "").trim();
+    var mobile = String(row[mobIdx] || "").replace(/\s/g, "");
+    var status = String(row[statusIdx] || "Active").trim().toLowerCase();
+    var mobileDigits = String(row[mobIdx] || "").replace(/\D/g, "");
+    var identifierDigits = identifier.replace(/\D/g, "");
+    var normalizeMemberId = function(value) { return String(value || "").toLowerCase().replace(/\s+/g, "").replace(/-/g, "").replace(/^qi/, ""); };
+                var idMatch = normalizeMemberId(identifier) === normalizeMemberId(memberId) && normalizeMemberId(memberId) !== "admin001";
+    var mobileMatch = identifierDigits.length >= 10 && mobileDigits.length >= 10 &&
+      identifierDigits.slice(-10) === mobileDigits.slice(-10);
+    var nameMatch = identifier === name.toLowerCase() && name.length > 0;
+    if ((idMatch || mobileMatch || nameMatch) &&
+        String(row[pinIdx] || "").trim() === pin &&
+        status !== "inactive" && status !== "blocked") {
+      if (matched) {
+        cache.put(throttleKey, String(attempts + 1), 900);
+        return jsonResponse({status:"ERROR", code:"AMBIGUOUS_NAME", message:"This name matches more than one member. Please use your Member ID or registered mobile number."});
+      }
+      matched = {
+        memberId: memberId,
+        name: name,
+        mobile: String(row[mobIdx] || "").trim(),
+        sponsorId: String(row[findHeaderIndex(headers, ["sponsorid", "referralid", "sponsor", "referral", "refral", "स्पॉन्सर", "रेफरल"], 3)] || "").trim(),
+        joiningDate: String(row[findHeaderIndex(headers, ["joiningdate", "date", "दिनांक", "तारीख"], 4)] || "").trim(),
+        status: String(row[statusIdx] || "Active").trim(),
+        photoUri: String(row[photoIdx] || "").trim()
+      };
+    }
+  }
+
+  if (!matched) {
+    cache.put(throttleKey, String(attempts + 1), 900);
+    return jsonResponse({status:"ERROR", message:"Account not found or PIN incorrect."});
+  }
+  cache.remove(throttleKey);
+
+  // Return only the authenticated member's records. Never return the PIN.
+  var plans = [];
+  var planSheet = ss.getSheetByName("Plans");
+  var planRows = planSheet.getDataRange().getValues();
+  for (var p = 1; p < planRows.length; p++) {
+    if (String(planRows[p][1] || "").trim() === matched.memberId) {
+      plans.push({
+        planId: planRows[p][0], memberId: planRows[p][1], planNumber: planRows[p][2],
+        monthlyAmount: planRows[p][3], durationMonths: planRows[p][4],
+        startDate: planRows[p][5], expectedCompletionDate: planRows[p][6], status: planRows[p][7]
+      });
+    }
+  }
+
+  var planIds = {};
+  plans.forEach(function(plan) { planIds[String(plan.planId)] = true; });
+  var payments = [];
+  var paymentSheet = ss.getSheetByName("Payments");
+  var paymentRows = paymentSheet.getDataRange().getValues();
+  for (var q = 1; q < paymentRows.length; q++) {
+    var paymentMember = String(paymentRows[q][2] || "").trim();
+    var paymentPlan = String(paymentRows[q][1] || "").trim();
+    if (paymentMember === matched.memberId && planIds[paymentPlan]) {
+      payments.push({
+        installmentId: paymentRows[q][0], planId: paymentRows[q][1], memberId: paymentRows[q][2],
+        monthNumber: paymentRows[q][3], dueDate: paymentRows[q][4], amount: paymentRows[q][5],
+        status: paymentRows[q][6], paymentDate: paymentRows[q][7],
+        transactionNumber: paymentRows[q][8], remarks: paymentRows[q][9]
+      });
+    }
+  }
+
+  // Return only basic, non-sensitive identity fields for this member's 3-level downline.
+  var downlineMembers = [];
+  var sponsorIdxForDownline = findHeaderIndex(headers, ["sponsorid", "referralid", "sponsor", "referral", "refral"], 3);
+  var nameIdxForDownline = findHeaderIndex(headers, ["name", "membername", "customername"], 1);
+  var dateIdxForDownline = findHeaderIndex(headers, ["joiningdate", "date"], 4);
+  var seenDownline = {};
+  var normalizeDownlineId = function(value) { return String(value || "").toLowerCase().replace(/\s+/g, "").replace(/-/g, "").replace(/^qi/, ""); };
+  var parentIds = [normalizeDownlineId(matched.memberId)];
+  for (var levelNo = 1; levelNo <= 3; levelNo++) {
+    var nextParentIds = [];
+    for (var di = 1; di < values.length; di++) {
+      var downId = String(values[di][idIdx] || "").trim();
+      var normalizedDownId = normalizeDownlineId(downId);
+      var downSponsor = normalizeDownlineId(values[di][sponsorIdxForDownline]);
+      if (!downId || seenDownline[normalizedDownId] || parentIds.indexOf(downSponsor) < 0) continue;
+      seenDownline[normalizedDownId] = true;
+      downlineMembers.push({
+        memberId: downId,
+        name: String(values[di][nameIdxForDownline] || "").trim(),
+        sponsorId: String(values[di][sponsorIdxForDownline] || "").trim(),
+        joiningDate: String(values[di][dateIdxForDownline] || "").trim(),
+        status: String(values[di][statusIdx] || "Active").trim(),
+        level: levelNo
+      });
+      nextParentIds.push(normalizedDownId);
+    }
+    parentIds = nextParentIds;
+  }
+
+  var sharedData = getAllDataForAdmin(ss);
+  var memberSipTransactions = (sharedData.sip_transactions || []).filter(function(item) {
+    return String(item.memberId || "").trim().toLowerCase() === matched.memberId.toLowerCase();
+  });
+  var memberTradingTrades = (sharedData.tradingTrades || []).filter(function(item) {
+    return String(item.memberId || "").trim().toLowerCase() === matched.memberId.toLowerCase()
+      || String(item.clientId || "").trim().toLowerCase() === matched.memberId.toLowerCase();
+  });
+  var memberTradingCommissions = (sharedData.tradingCommissions || []).filter(function(item) {
+    return String(item.referrerMemberId || "").trim().toLowerCase() === matched.memberId.toLowerCase();
+  });
+  return jsonResponse({
+    status:"SUCCESS",
+    authenticated:true,
+    members:[matched],
+    plans:plans,
+    payments:payments,
+    installments:payments,
+    downlineMembers:downlineMembers,
+    winners:sharedData.winners || [],
+    announcements:sharedData.announcements || [],
+    assets:sharedData.assets || [],
+    sip_transactions:memberSipTransactions,
+    tradingTrades:memberTradingTrades,
+    tradingCommissions:memberTradingCommissions
+  });
+}
+
+function getTradingTradeList(ss) {
+  var sheet = ss.getSheetByName("Trading_Transactions");
+  var values = sheet ? sheet.getDataRange().getValues() : [];
+  var list = [];
+  for (var i = 1; i < values.length; i++) {
+    var r = values[i];
+    if (r[0]) list.push({
+      tradeId:String(r[0]), clientId:String(r[1] || ""), clientName:String(r[2] || ""),
+      memberId:String(r[3] || ""), referralMemberId:String(r[4] || ""),
+      grossProfit:Number(r[5] || 0), tradingCharges:Number(r[6] || 0), netProfit:Number(r[7] || 0),
+      clientShare:Number(r[8] || 0), managementFee:Number(r[9] || 0), referralPool:Number(r[10] || 0),
+      quantumRetainedFee:Number(r[11] || 0), tradeDate:String(r[12] || ""), remarks:String(r[13] || "")
+    });
+  }
+  return list.reverse();
+}
+
+function getTradingCommissionList(ss) {
+  var sheet = ss.getSheetByName("Trading_Commissions");
+  var values = sheet ? sheet.getDataRange().getValues() : [];
+  var list = [];
+  for (var i = 1; i < values.length; i++) {
+    var r = values[i];
+    if (r[0]) list.push({
+      commissionId:String(r[0]), tradeId:String(r[1] || ""), clientId:String(r[2] || ""),
+      referrerMemberId:String(r[3] || ""), level:Number(r[4] || 0), poolSharePercent:Number(r[5] || 0),
+      commissionAmount:Number(r[6] || 0), status:String(r[7] || "Pending"), date:String(r[8] || ""), paidDate:String(r[9] || ""), paymentMethod:String(r[10] || ""), transactionNumber:String(r[11] || ""), paidAmount:Number(r[12] || (String(r[7] || "").toLowerCase() === "paid" ? r[6] : 0)), balanceAmount:Number(r[13] !== undefined && r[13] !== "" ? r[13] : (String(r[7] || "").toLowerCase() === "paid" ? 0 : Math.max(0, Number(r[6] || 0) - Number(r[12] || 0))))
+    });
+  }
+  return list.reverse();
+}
+
+function getSchemeCommissionList(ss) {
+              var sheet = ss.getSheetByName("Scheme_Commissions");
+              var values = sheet ? sheet.getDataRange().getValues() : [];
+              var list = [];
+              for (var i = 1; i < values.length; i++) {
+                var r = values[i];
+                if (r[0]) list.push({
+                  entryId:String(r[0]), memberId:String(r[1] || ""), amount:Number(r[2] || 0),
+                  entryType:String(r[3] || ""), date:String(r[4] || ""),
+                  paymentMethod:String(r[5] || ""), transactionNumber:String(r[6] || ""), remarks:String(r[7] || "")
+                });
+              }
+              return list.reverse();
+            }
+
+            function recordSchemeCommission(request) {
+              var p = request.entry || {};
+              var memberId = String(p.memberId || "").trim();
+              var amount = Number(p.amount);
+              if (!memberId || !isFinite(amount) || amount <= 0) return jsonResponse({status:"ERROR", message:"Member ID and a positive earned commission amount are required."});
+              var ss = SpreadsheetApp.getActiveSpreadsheet();
+              ensureAll7SheetsExist(ss);
+              var membersSheet = ss.getSheetByName("Members");
+              var memberRows = membersSheet ? membersSheet.getDataRange().getValues() : [];
+              var memberFound = false;
+              for (var mi = 1; mi < memberRows.length; mi++) if (String(memberRows[mi][0] || "").trim().toLowerCase() === memberId.toLowerCase()) { memberFound = true; break; }
+              if (!memberFound) return jsonResponse({status:"ERROR", message:"Member ID was not found in the Members sheet."});
+              var sheet = ss.getSheetByName("Scheme_Commissions");
+              var entryId = "SC_EARN_" + Utilities.getUuid();
+              sheet.appendRow([entryId, memberId, amount, "EARNED", String(p.date || new Date().toLocaleDateString("en-GB")), "", "", String(p.remarks || "")]);
+              return jsonResponse({status:"SUCCESS", message:"Scheme commission earned entry saved.", entryId:entryId});
+            }
+
+            function paySchemeCommission(request) {
+              var p = request.entry || {};
+              var memberId = String(p.memberId || "").trim();
+              var amount = Number(p.amount);
+              if (!memberId || !isFinite(amount) || amount <= 0) return jsonResponse({status:"ERROR", message:"Member ID and a positive payout amount are required."});
+              var ss = SpreadsheetApp.getActiveSpreadsheet();
+              ensureAll7SheetsExist(ss);
+              var sheet = ss.getSheetByName("Scheme_Commissions");
+              var rows = sheet.getDataRange().getValues();
+              var earned = 0, paid = 0;
+              for (var i = 1; i < rows.length; i++) {
+                if (String(rows[i][1] || "").trim() === memberId) {
+                  if (String(rows[i][3] || "").toUpperCase() === "EARNED") earned += Number(rows[i][2] || 0);
+                  if (String(rows[i][3] || "").toUpperCase() === "PAID") paid += Number(rows[i][2] || 0);
+                }
+              }
+              var pending = earned - paid;
+              if (amount > pending + 0.0001) return jsonResponse({status:"ERROR", message:"Payout exceeds the pending scheme commission balance of " + pending + "."});
+              var entryId = "SC_PAY_" + Utilities.getUuid();
+              sheet.appendRow([entryId, memberId, amount, "PAID", String(p.date || new Date().toLocaleDateString("en-GB")), String(p.paymentMethod || ""), String(p.transactionNumber || ""), String(p.remarks || "")]);
+              return jsonResponse({status:"SUCCESS", message:"Scheme commission payout recorded in Google Sheets.", entryId:entryId});
+            }
+
+            function payTradingCommission(request) {
+  var p = request.payment || {};
+  var commissionId = String(p.commissionId || "").trim();
+  var amount = Number(p.amount);
+  var method = String(p.paymentMethod || "").trim();
+  var txn = String(p.transactionNumber || "").trim();
+  var date = String(p.paidDate || new Date().toLocaleDateString("en-GB"));
+  if (!commissionId || !method || !isFinite(amount) || amount <= 0) return jsonResponse({status:"ERROR", message:"Commission ID, positive payout amount and payment method are required."});
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName("Trading_Commissions");
+  if (!sheet || sheet.getLastRow() < 2) return jsonResponse({status:"ERROR", message:"Trading commission record was not found."});
+  var values = sheet.getDataRange().getValues();
+  for (var i = 1; i < values.length; i++) {
+    if (String(values[i][0] || "").trim() === commissionId) {
+      var total = Number(values[i][6] || 0);
+      if (String(values[i][7] || "").toLowerCase() === "paid" && !values[i][12]) return jsonResponse({status:"ERROR", message:"This commission was already paid before balance tracking was enabled."});
+      var paid = Number(values[i][12] || 0);
+      var balance = values[i][13] === "" || values[i][13] === undefined ? Math.max(0, total - paid) : Number(values[i][13]);
+      if (amount > balance + 0.009) return jsonResponse({status:"ERROR", message:"Payout exceeds the remaining commission balance."});
+      var newPaid = paid + amount;
+      var newBalance = Math.max(0, total - newPaid);
+      var status = newBalance <= 0.009 ? "Paid" : "Partially Paid";
+      sheet.getRange(i + 1, 8).setValue(status);
+      sheet.getRange(i + 1, 10, 1, 3).setValues([[date, method, txn]]);
+      sheet.getRange(i + 1, 13, 1, 2).setValues([[newPaid, newBalance]]);
+      var ledger = ss.getSheetByName("Trading_Commission_Payments");
+      if (!ledger) {
+        ledger = ss.insertSheet("Trading_Commission_Payments");
+        ledger.appendRow(["Payment ID", "Commission ID", "Member ID", "Amount Paid", "Paid Date", "Payment Method", "Transaction Number"]);
+      }
+      ledger.appendRow(["TCP_" + Utilities.getUuid(), commissionId, String(values[i][3] || ""), amount, date, method, txn]);
+      return jsonResponse({status:"SUCCESS", message:"Commission payment and remaining balance saved to Google Sheets.", paidAmount:newPaid, balanceAmount:newBalance, commissionStatus:status});
+    }
+  }
+  return jsonResponse({status:"ERROR", message:"Trading commission record was not found."});
+}
+
+            function saveTradingTrade(request) {
+  var t = request.trade || {};
+  var clientId = String(t.clientId || "").trim();
+  var clientName = String(t.clientName || "").trim();
+  var memberId = String(t.memberId || "").trim();
+  var referralId = String(t.referralMemberId || "").trim();
+  var gross = Number(t.grossProfit);
+  var charges = Number(t.tradingCharges || 0);
+  var date = String(t.tradeDate || new Date().toLocaleDateString("en-GB"));
+  var remarks = String(t.remarks || "").trim();
+  if (!clientId || !clientName || !memberId || !isFinite(gross) || gross < 0 || !isFinite(charges) || charges < 0 || charges > gross) {
+    return jsonResponse({status:"ERROR", message:"Enter client ID, client name, a valid Sheet Member ID, and valid gross profit and charges. Charges cannot exceed gross profit."});
+  }
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  ensureAll7SheetsExist(ss);
+  var net = gross - charges;
+  var clientShare = net * 0.80;
+  var managementFee = net * 0.20;
+  var referralPool = managementFee * 0.50;
+  var tradeId = "TRD_" + Utilities.getUuid();
+
+  var referralIds = [];
+  var currentId = referralId;
+  var memberSheet = ss.getSheetByName("Members");
+  var memberRows = memberSheet.getDataRange().getValues();
+  var headers = memberRows[0] || [];
+  var idIdx = findHeaderIndex(headers, ["memberid", "id", "memberno"], 0);
+  var sponsorIdx = findHeaderIndex(headers, ["sponsorid", "referralid", "sponsor", "referral"], 3);
+  var clientMemberExists = false;
+  for (var cm = 1; cm < memberRows.length; cm++) {
+    if (String(memberRows[cm][idIdx] || "").trim().toLowerCase() === memberId.toLowerCase()) { clientMemberExists = true; break; }
+  }
+  if (!clientMemberExists) return jsonResponse({status:"ERROR", message:"Client Member ID was not found in the Members sheet."});
+  for (var level = 1; level <= 3 && currentId; level++) {
+    var found = null;
+    for (var mi = 1; mi < memberRows.length; mi++) {
+      if (String(memberRows[mi][idIdx] || "").trim().toLowerCase() === currentId.toLowerCase()) {
+        found = memberRows[mi];
+        break;
+      }
+    }
+    if (!found) break;
+    referralIds.push({memberId:currentId, level:level});
+    currentId = String(found[sponsorIdx] || "").trim();
+  }
+
+  var rates = [50, 30, 20];
+  var commissionTotal = 0;
+  var commissionSheet = ss.getSheetByName("Trading_Commissions");
+  for (var ri = 0; ri < referralIds.length; ri++) {
+    var amount = referralPool * rates[ri] / 100;
+    commissionTotal += amount;
+    commissionSheet.appendRow(["COM_" + Utilities.getUuid(), tradeId, clientId, referralIds[ri].memberId, referralIds[ri].level, rates[ri], amount, "Pending", date, "", "", "", 0, amount]);
+  }
+  var retainedFee = managementFee - commissionTotal;
+  var tradeSheet = ss.getSheetByName("Trading_Transactions");
+  tradeSheet.appendRow([tradeId, clientId, clientName, memberId, referralId, gross, charges, net, clientShare, managementFee, referralPool, retainedFee, date, remarks]);
+
+  return jsonResponse({
+    status:"SUCCESS", message:"Trading profit split and referral commissions saved to Google Sheets.",
+    trade:{tradeId:tradeId, grossProfit:gross, tradingCharges:charges, netProfit:net, clientShare:clientShare, managementFee:managementFee, referralPool:referralPool, quantumRetainedFee:retainedFee}
+  });
+}
+
+function getSchemeList(ss) {
+  var sheet = ss.getSheetByName("Schemes");
+  var values = sheet ? sheet.getDataRange().getValues() : [];
+  var list = [];
+  for (var i = 1; i < values.length; i++) {
+    var row = values[i];
+    if (row[0] && row[1]) list.push({
+      schemeId:String(row[0]), name:String(row[1]), monthlyAmount:Number(row[2] || 0),
+      durationMonths:Number(row[3] || 0), expectedReturn:Number(row[4] || 0),
+      description:String(row[5] || ""), status:String(row[6] || "Active")
+    });
+  }
+  return list;
 }
 
 function processSyncData(ss, rawData) {
@@ -242,13 +886,14 @@ function processSyncData(ss, rawData) {
       var mId = String(m.memberId || "").trim();
       var idKey = mId.toLowerCase();
       var targetRow = existingIds[idKey];
+      var existingPin = targetRow ? String(mSheet.getRange(targetRow, 6).getValue() || "") : "";
       var rowValues = [
         mId,
         m.name || "",
         m.mobile || "",
         m.sponsorId || "",
         m.joiningDate || "",
-        m.passwordPin || "12345",
+        m.passwordPin || existingPin,
         m.status || "Active",
         m.photoUri || ""
       ];
@@ -266,14 +911,16 @@ function processSyncData(ss, rawData) {
   var planSheet = ss.getSheetByName("Plans");
   if (json.plans && json.plans.length > 0) {
     var pData = planSheet.getDataRange().getValues();
-    var existingPIds = {};
+    var existingPlanRowsById = Object.create(null);
+    var existingPlanRowsByComposite = Object.create(null);
     for (var j = 1; j < pData.length; j++) {
       if (pData[j][1] && pData[j][2]) {
         var key = String(pData[j][1]).trim() + "_" + String(pData[j][2]).trim();
-        existingPIds[key] = j + 1;
+        if (!existingPlanRowsByComposite[key]) existingPlanRowsByComposite[key] = [];
+        existingPlanRowsByComposite[key].push(j + 1);
       }
       if (pData[j][0]) {
-        existingPIds[String(pData[j][0]).trim()] = j + 1;
+        existingPlanRowsById[String(pData[j][0]).trim()] = j + 1;
       }
     }
 
@@ -293,13 +940,19 @@ function processSyncData(ss, rawData) {
         p.status || "Active"
       ];
 
-      var targetRow = existingPIds[pKey] || existingPIds[pId];
+      var targetRow = pId ? existingPlanRowsById[pId] : null;
+      if (!targetRow && !pId) {
+        var matchingPlanRows = existingPlanRowsByComposite[pKey] || [];
+        if (matchingPlanRows.length === 1) targetRow = matchingPlanRows[0];
+      }
       if (targetRow) {
         planSheet.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
       } else {
         planSheet.appendRow(rowValues);
-        existingPIds[pKey] = planSheet.getLastRow();
-        existingPIds[pId] = planSheet.getLastRow();
+        var newPlanRow = planSheet.getLastRow();
+        if (pId) existingPlanRowsById[pId] = newPlanRow;
+        if (!existingPlanRowsByComposite[pKey]) existingPlanRowsByComposite[pKey] = [];
+        existingPlanRowsByComposite[pKey].push(newPlanRow);
       }
     });
   }
@@ -308,14 +961,16 @@ function processSyncData(ss, rawData) {
   var paySheet = ss.getSheetByName("Payments");
   if (json.installments && json.installments.length > 0) {
     var payData = paySheet.getDataRange().getValues();
-    var existingInstIds = {};
+    var existingInstRowsById = Object.create(null);
+    var existingInstRowsByComposite = Object.create(null);
     for (var k = 1; k < payData.length; k++) {
       if (payData[k][1] && payData[k][2] && payData[k][3]) {
         var instKey = String(payData[k][2]).trim() + "_" + String(payData[k][1]).trim() + "_" + String(payData[k][3]).trim();
-        existingInstIds[instKey] = k + 1;
+        if (!existingInstRowsByComposite[instKey]) existingInstRowsByComposite[instKey] = [];
+        existingInstRowsByComposite[instKey].push(k + 1);
       }
       if (payData[k][0]) {
-        existingInstIds[String(payData[k][0]).trim()] = k + 1;
+        existingInstRowsById[String(payData[k][0]).trim()] = k + 1;
       }
     }
 
@@ -338,13 +993,19 @@ function processSyncData(ss, rawData) {
         inst.remarks || ""
       ];
 
-      var targetRow = existingInstIds[instKey] || existingInstIds[instId];
+      var targetRow = instId ? existingInstRowsById[instId] : null;
+      if (!targetRow && !instId) {
+        var matchingInstRows = existingInstRowsByComposite[instKey] || [];
+        if (matchingInstRows.length === 1) targetRow = matchingInstRows[0];
+      }
       if (targetRow) {
         paySheet.getRange(targetRow, 1, 1, rowValues.length).setValues([rowValues]);
       } else {
         paySheet.appendRow(rowValues);
-        existingInstIds[instKey] = paySheet.getLastRow();
-        existingInstIds[instId] = paySheet.getLastRow();
+        var newInstRow = paySheet.getLastRow();
+        if (instId) existingInstRowsById[instId] = newInstRow;
+        if (!existingInstRowsByComposite[instKey]) existingInstRowsByComposite[instKey] = [];
+        existingInstRowsByComposite[instKey].push(newInstRow);
       }
     });
   }
@@ -511,6 +1172,13 @@ function ensureAll7SheetsExist(ss) {
   getOrCreateSheet(ss, "Announcements", ["Announcement ID", "Title", "Message", "Date Posted", "Category", "Is Active", "Must Acknowledge", "Author"], "#EAD1DC");
   getOrCreateSheet(ss, "Assets", ["Asset ID", "Asset Name", "Category", "Live Price (₹)", "GOOGLEFINANCE Formula", "Ticker Symbol", "Last Updated"], "#D0E0E3");
   getOrCreateSheet(ss, "SIP_Transactions", ["Transaction ID", "Member ID", "Asset ID", "Type", "Amount (₹)", "Units", "Date", "Remarks"], "#E6B8AF");
+  getOrCreateSheet(ss, "Schemes", ["Scheme ID", "Scheme Name", "Monthly Amount", "Duration (Months)", "Expected Return (%)", "Description", "Status", "Created Date"], "#D9D2E9");
+  getOrCreateSheet(ss, "Trading_Transactions", ["Trade ID", "Client ID", "Client Name", "Member ID", "Referral Member ID", "Gross Profit", "Trading Charges", "Net Profit", "Client Share 80%", "Management Fee 20%", "Referral Pool", "Quantum Retained Fee", "Trade Date", "Remarks"], "#C9DAF8");
+  getOrCreateSheet(ss, "Trading_Commissions", ["Commission ID", "Trade ID", "Client ID", "Referrer Member ID", "Level", "Pool Share (%)", "Commission Amount", "Status", "Date"], "#D9EAD3");
+              var tradingCommissionSheet = ss.getSheetByName("Trading_Commissions");
+              if (tradingCommissionSheet.getLastColumn() < 14) tradingCommissionSheet.getRange(1, 1, 1, 14).setValues([["Commission ID", "Trade ID", "Client ID", "Referrer Member ID", "Level", "Pool Share (%)", "Commission Amount", "Status", "Date", "Paid Date", "Payment Method", "Transaction Number", "Paid Amount", "Balance Amount"]]);
+              getOrCreateSheet(ss, "Trading_Commission_Payments", ["Payment ID", "Commission ID", "Member ID", "Amount Paid", "Paid Date", "Payment Method", "Transaction Number"], "#D9EAD3");
+              getOrCreateSheet(ss, "Scheme_Commissions", ["Entry ID", "Member ID", "Amount", "Entry Type", "Date", "Payment Method", "Transaction Number", "Remarks"], "#FCE5CD");
 }
 
 function getOrCreateSheet(ss, name, headers, tabColor) {
@@ -537,7 +1205,9 @@ function findHeaderIndex(headers, aliases, defaultIdx) {
   for (var i = 0; i < headers.length; i++) {
     var h = String(headers[i] || "").toLowerCase().replace(/[^a-z0-9]/g, "");
     for (var a = 0; a < aliases.length; a++) {
-      if (h.indexOf(aliases[a].replace(/[^a-z0-9]/g, "")) !== -1) {
+      var alias = String(aliases[a] || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      // Ignore non-Latin aliases after normalization; an empty alias matches every header.
+      if (alias && h.indexOf(alias) !== -1) {
         return i;
       }
     }

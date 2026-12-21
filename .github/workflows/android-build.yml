@@ -1,0 +1,54 @@
+name: Android build and tests
+
+on:
+  push:
+    branches:
+      - main
+      - codex/quantum-login-security-review
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quantum-android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Build debug APK
+        run: gradle assembleDebug
+
+      - name: Name test APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/QuantumInvestment_Test_v2.6.apk
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuantumInvestment_Test_v2.6
+          path: app/build/outputs/apk/debug/QuantumInvestment_Test_v2.6.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run unit tests
+        timeout-minutes: 5
+        run: gradle testDebugUnitTest --tests com.example.ExampleUnitTest

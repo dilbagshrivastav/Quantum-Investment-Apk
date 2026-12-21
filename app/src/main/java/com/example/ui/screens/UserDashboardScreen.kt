@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,6 +19,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import com.example.R
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -42,6 +45,7 @@ fun UserDashboardScreen(
     installments: List<InstallmentEntity>,
     repayments: List<RepaymentEntity> = emptyList(),
     allMembers: List<MemberEntity> = emptyList(),
+    tradingCommissions: List<com.example.ui.viewmodel.TradingCommissionModel> = emptyList(),
     thisMonthWinner: WinnerModel? = null,
     allWinners: List<WinnerModel> = emptyList(),
     language: String,
@@ -59,7 +63,7 @@ fun UserDashboardScreen(
     var showWinnersListDialog by remember { mutableStateOf(false) }
 
     val userInstallments = remember(installments, user.memberId, activePlan) {
-        installments.filter { it.memberId == user.memberId || activePlan == null || it.planId == activePlan.planId }
+        installments.filter { it.memberId.equals(user.memberId, ignoreCase = true) && (activePlan == null || it.planId == activePlan.planId) }
     }
 
     val filteredInstallments = remember(userInstallments, paymentSearchQuery, selectedStatusFilter) {
@@ -83,7 +87,7 @@ fun UserDashboardScreen(
         val n = user.name.trim()
         val mId = user.memberId.trim()
         if (n.isBlank() || n.equals(mId, ignoreCase = true) || n.startsWith("Member", ignoreCase = true) || n.matches(Regex("\\d+"))) {
-            "Dilbag Shrivastav"
+            (if (isHindi) "सदस्य" else "Member")
         } else {
             n
         }
@@ -94,10 +98,24 @@ fun UserDashboardScreen(
         if (id.startsWith("QI", ignoreCase = true)) id.uppercase() else "QI$id"
     }
 
-    val paidCount = userInstallments.count { it.status == "Paid" }
-    val totalPaidAmount = paidCount * 500
-    val remainingMonths = (24 - paidCount).coerceAtLeast(0)
-    val remainingAmount = remainingMonths * 500
+    val today = java.time.LocalDate.now()
+    val eventBanner = when {
+        today.monthValue == 12 && today.dayOfMonth in 20..26 -> R.drawable.login_header_christmas
+        (today.monthValue == 12 && today.dayOfMonth >= 27) || (today.monthValue == 1 && today.dayOfMonth <= 3) -> R.drawable.login_header_newyear
+        today.monthValue == 1 && today.dayOfMonth in 10..14 -> R.drawable.login_header_lohri
+        today.monthValue == 3 -> R.drawable.login_header_holi_1787113523933
+        today.monthValue == 8 -> R.drawable.login_header_august_1787113539085
+        today.monthValue == 10 || today.monthValue == 11 -> R.drawable.login_header_diwali_1787113507193
+        else -> R.drawable.login_header_illustration_1787108000020
+    }
+
+    val paidInstallments = userInstallments.filter { it.status.equals("Paid", ignoreCase = true) }
+    val paidCount = paidInstallments.size
+    val totalPaidAmount = paidInstallments.sumOf { it.amount }
+    val planMonthlyAmount = activePlan?.monthlyAmount ?: userInstallments.firstOrNull()?.amount ?: 0.0
+    val planDurationMonths = activePlan?.durationMonths ?: userInstallments.maxOfOrNull { it.monthNumber } ?: 0
+    val remainingMonths = (planDurationMonths - paidCount).coerceAtLeast(0)
+    val remainingAmount = (remainingMonths * planMonthlyAmount).toInt()
 
     Column(
         modifier = Modifier
@@ -106,6 +124,20 @@ fun UserDashboardScreen(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
+        // Seasonal festival banner changes automatically by calendar date.
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        ) {
+            Image(
+                painter = painterResource(id = eventBanner),
+                contentDescription = if (isHindi) "त्योहार विशेष बैनर" else "Seasonal festival banner",
+                modifier = Modifier.fillMaxWidth().height(142.dp),
+                contentScale = ContentScale.Crop
+            )
+        }
+
         // 1. Welcome Header Card
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -217,10 +249,6 @@ fun UserDashboardScreen(
         val hasPendingInstallment = remember(userInstallments) {
             userInstallments.any { it.status == "Pending" || it.status == "Unpaid" } || (userInstallments.isEmpty() && activePlan != null)
         }
-        val firstPendingInstallment = remember(userInstallments) {
-            userInstallments.firstOrNull { it.status == "Pending" || it.status == "Unpaid" }
-        }
-
         // Trigger phone local alert if pending
         LaunchedEffect(user.memberId, hasPendingInstallment) {
             if (hasPendingInstallment) {
@@ -332,178 +360,6 @@ fun UserDashboardScreen(
         }
 
         Spacer(modifier = Modifier.height(14.dp))
-
-        // 1.5. ₹500 MONTHLY INSTALLMENT DUE ON 5TH REMINDER BANNER
-        if (hasPendingInstallment) {
-            val bannerColor = if (dueInfo.isOverdue) Color(0xFFB71C1C) else if (dueInfo.isDueToday) Color(0xFFD84315) else GoldAccent
-            val bannerTextColor = if (dueInfo.isOverdue || dueInfo.isDueToday) Color.White else NavyPrimary
-            val bannerIcon = if (dueInfo.isOverdue) "🚨" else if (dueInfo.isDueToday) "⚠️" else "🔔"
-
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("installment_due_reminder_banner"),
-                colors = CardDefaults.cardColors(containerColor = bannerColor),
-                shape = RoundedCornerShape(18.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(bannerIcon, fontSize = 22.sp)
-                            Column {
-                                Text(
-                                    text = if (isHindi) {
-                                        if (dueInfo.isOverdue) "मासिक किश्त ओवरड्यू (5 तारीख बीत चुकी है)"
-                                        else if (dueInfo.isDueToday) "आज अंतिम दिन है: 5 तारीख किश्त देय"
-                                        else "मासिक किश्त देय (5 तारीख तक)"
-                                    } else {
-                                        if (dueInfo.isOverdue) "Installment Overdue (5th Passed)"
-                                        else if (dueInfo.isDueToday) "Due Today (5th of Month - Last Day)"
-                                        else "Monthly Installment Due by 5th"
-                                    },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = bannerTextColor
-                                )
-                                Text(
-                                    text = if (isHindi) "${dueInfo.monthNameHi} माह की ₹500 किश्त" else "₹500 Installment for ${dueInfo.monthName}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = bannerTextColor.copy(alpha = 0.9f)
-                                )
-                            }
-                        }
-
-                        Surface(
-                            color = if (dueInfo.isOverdue || dueInfo.isDueToday) Color.White.copy(alpha = 0.25f) else NavyPrimary.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = "₹500",
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 16.sp,
-                                color = bannerTextColor,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Text(
-                        text = if (isHindi) {
-                            if (dueInfo.isOverdue) "कृपया असुविधा से बचने के लिए अपनी ₹500 की किश्त तुरंत जमा करें।"
-                            else if (dueInfo.isDueToday) "आज 5 तारीख है! कृपया आज ही ₹500 की किश्त जमा करके अपनी सदस्यता जारी रखें।"
-                            else "हर महीने की 5 तारीख तक ₹500 किश्त जमा करना अनिवार्य है (केवल ${dueInfo.daysLeft} दिन शेष)।"
-                        } else {
-                            if (dueInfo.isOverdue) "Please clear your ₹500 payment promptly to avoid disruptions."
-                            else if (dueInfo.isDueToday) "Today is the 5th! Please complete your ₹500 installment payment today."
-                            else "₹500 installment must be paid by the 5th of every month (${dueInfo.daysLeft} days remaining)."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = bannerTextColor.copy(alpha = 0.95f)
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (firstPendingInstallment != null) {
-                            Button(
-                                onClick = { onMonthClick(firstPendingInstallment) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (dueInfo.isOverdue || dueInfo.isDueToday) Color.White else NavyPrimary,
-                                    contentColor = if (dueInfo.isOverdue || dueInfo.isDueToday) Color(0xFFB71C1C) else Color.White
-                                ),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1.2f)
-                            ) {
-                                Icon(Icons.Default.Payment, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (isHindi) "अभी भुगतान करें (UPI/QR)" else "Pay Now (UPI)",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                ReminderNotificationHelper.openWhatsAppReminder(
-                                    context = context,
-                                    mobileNumber = user.mobile,
-                                    memberName = cleanDisplayName,
-                                    monthName = if (isHindi) dueInfo.monthNameHi else dueInfo.monthName,
-                                    isOverdue = dueInfo.isOverdue,
-                                    isHindi = isHindi
-                                )
-                            },
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = bannerTextColor
-                            ),
-                            border = BorderStroke(1.dp, bannerTextColor),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(0.9f)
-                        ) {
-                            Text("💬", fontSize = 13.sp)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = if (isHindi) "WhatsApp रसीद" else "WhatsApp",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-        } else {
-            // PAID SUCCESS BADGE BANNER
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("installment_paid_success_banner"),
-                colors = CardDefaults.cardColors(containerColor = EmeraldPaid.copy(alpha = 0.12f)),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, EmeraldPaid.copy(alpha = 0.4f))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text("✅", fontSize = 20.sp)
-                    Column {
-                        Text(
-                            text = if (isHindi) "इस माह की किश्त चुकता है" else "This Month's Installment is Paid",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1B5E20)
-                        )
-                        Text(
-                            text = if (isHindi) "अगली ₹500 किश्त अगले महीने की 5 तारीख तक देय होगी।" else "Next ₹500 installment will be due on the 5th of next month.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-        }
 
         // 2. THIS MONTH WINNER CARD
         Card(
@@ -931,13 +787,18 @@ fun UserDashboardScreen(
             else allMembers.filter { it.sponsorId in level2Ids && !it.isAdmin }
         }
 
-        val l1Commission = level1Members.size * 50
-        val l2Commission = level2Members.size * 30
-        val l3Commission = level3Members.size * 20
-        val totalCommission = l1Commission + l2Commission + l3Commission
+        val userCommissionRows = tradingCommissions.filter { it.referrerMemberId.equals(user.memberId, ignoreCase = true) }
+        val level1CommissionRows = userCommissionRows.filter { it.level == 1 }
+        val level2CommissionRows = userCommissionRows.filter { it.level == 2 }
+        val level3CommissionRows = userCommissionRows.filter { it.level == 3 }
+        val l1Commission = level1CommissionRows.sumOf { it.commissionAmount }
+        val l2Commission = level2CommissionRows.sumOf { it.commissionAmount }
+        val l3Commission = level3CommissionRows.sumOf { it.commissionAmount }
+        val totalCommission = userCommissionRows.sumOf { it.commissionAmount }
         val totalTeamMembers = level1Members.size + level2Members.size + level3Members.size
-        val paidCommission = user.paidCommission.toInt()
-        val pendingCommission = maxOf(0, totalCommission - paidCommission)
+        val paidCommission = userCommissionRows.sumOf { it.paidAmount }
+        val pendingCommission = userCommissionRows.sumOf { it.balanceAmount }.takeIf { it > 0.0 }
+            ?: (totalCommission - paidCommission).coerceAtLeast(0.0)
 
         Card(
             modifier = Modifier
@@ -1067,7 +928,7 @@ fun UserDashboardScreen(
                 ) {
                     CommissionTierTile(
                         levelLabel = if (isHindi) "सीधी Downline" else "Direct (L1)",
-                        rateText = "₹50",
+                        rateText = "50%",
                         memberCount = level1Members.size,
                         earnedAmount = l1Commission,
                         badgeColor = EmeraldPaid,
@@ -1075,7 +936,7 @@ fun UserDashboardScreen(
                     )
                     CommissionTierTile(
                         levelLabel = if (isHindi) "2रा स्तर" else "Level 2 (L2)",
-                        rateText = "₹30",
+                        rateText = "30%",
                         memberCount = level2Members.size,
                         earnedAmount = l2Commission,
                         badgeColor = NavyPrimary,
@@ -1083,7 +944,7 @@ fun UserDashboardScreen(
                     )
                     CommissionTierTile(
                         levelLabel = if (isHindi) "3रा स्तर" else "Level 3 (L3)",
-                        rateText = "₹20",
+                        rateText = "20%",
                         memberCount = level3Members.size,
                         earnedAmount = l3Commission,
                         badgeColor = GoldAccent,
@@ -1099,7 +960,7 @@ fun UserDashboardScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = if (isHindi) "💡 कमीशन नियम: L1 डायरेक्ट सदस्य से ₹50 | L2 से ₹30 | L3 से ₹20 प्राप्त होता है।"
+                        text = if (isHindi) "💡 ट्रेडिंग रेफरल पूल: L1 50% | L2 30% | L3 20%। Paid और Pending रकम Sheet रिकॉर्ड से हैं।"
                         else "💡 Commission Rule: Direct L1 = ₹50/member | L2 = ₹30/member | L3 = ₹20/member",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1235,7 +1096,7 @@ fun UserDashboardScreen(
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
-                            text = "$paidCount/24 Paid",
+                            text = "$paidCount/${planDurationMonths.coerceAtLeast(paidCount)} Paid",
                             color = EmeraldPaid,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,
@@ -1410,7 +1271,7 @@ fun UserDashboardScreen(
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            installments.chunked(3).forEach { rowInstallments ->
+            userInstallments.chunked(3).forEach { rowInstallments ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1591,7 +1452,7 @@ private fun CommissionTierTile(
     levelLabel: String,
     rateText: String,
     memberCount: Int,
-    earnedAmount: Int,
+    earnedAmount: Double,
     badgeColor: Color,
     modifier: Modifier = Modifier
 ) {
@@ -1616,7 +1477,7 @@ private fun CommissionTierTile(
                 modifier = Modifier.padding(top = 4.dp)
             ) {
                 Text(
-                    text = "₹$earnedAmount",
+                    text = "₹${String.format("%.2f", earnedAmount)}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
