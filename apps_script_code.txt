@@ -296,6 +296,7 @@ function updateAdminCredentials(request) {
     QI_ADMIN_HASH: Utilities.base64Encode(digest)
   }, true);
   CacheService.getScriptCache().remove("qi_admin_session_" + String(request.sessionToken || ""));
+  PropertiesService.getScriptProperties().deleteProperty("QI_ADMIN_SESSION_" + String(request.sessionToken || ""));
   return jsonResponse({status:"SUCCESS", message:"Admin credentials updated."});
 }
 
