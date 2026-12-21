@@ -45,6 +45,7 @@ fun UserDashboardScreen(
     installments: List<InstallmentEntity>,
     repayments: List<RepaymentEntity> = emptyList(),
     allMembers: List<MemberEntity> = emptyList(),
+    tradingCommissions: List<com.example.ui.viewmodel.TradingCommissionModel> = emptyList(),
     thisMonthWinner: WinnerModel? = null,
     allWinners: List<WinnerModel> = emptyList(),
     language: String,
@@ -786,13 +787,18 @@ fun UserDashboardScreen(
             else allMembers.filter { it.sponsorId in level2Ids && !it.isAdmin }
         }
 
-        val l1Commission = level1Members.size * 50
-        val l2Commission = level2Members.size * 30
-        val l3Commission = level3Members.size * 20
-        val totalCommission = l1Commission + l2Commission + l3Commission
-        val totalTeamMembers = level1Members.size + level2Members.size + level3Members.size
-        val paidCommission = user.paidCommission.toInt()
-        val pendingCommission = maxOf(0, totalCommission - paidCommission)
+        val userCommissionRows = tradingCommissions.filter { it.referrerMemberId.equals(user.memberId, ignoreCase = true) }
+        val level1CommissionRows = userCommissionRows.filter { it.level == 1 }
+        val level2CommissionRows = userCommissionRows.filter { it.level == 2 }
+        val level3CommissionRows = userCommissionRows.filter { it.level == 3 }
+        val l1Commission = level1CommissionRows.sumOf { it.commissionAmount }
+        val l2Commission = level2CommissionRows.sumOf { it.commissionAmount }
+        val l3Commission = level3CommissionRows.sumOf { it.commissionAmount }
+        val totalCommission = userCommissionRows.sumOf { it.commissionAmount }
+        val totalTeamMembers = userCommissionRows.map { it.clientId }.distinct().size
+        val paidCommission = userCommissionRows.sumOf { it.paidAmount }
+        val pendingCommission = userCommissionRows.sumOf { it.balanceAmount }.takeIf { it > 0.0 }
+            ?: (totalCommission - paidCommission).coerceAtLeast(0.0)
 
         Card(
             modifier = Modifier
@@ -922,24 +928,24 @@ fun UserDashboardScreen(
                 ) {
                     CommissionTierTile(
                         levelLabel = if (isHindi) "सीधी Downline" else "Direct (L1)",
-                        rateText = "₹50",
-                        memberCount = level1Members.size,
+                        rateText = "50%",
+                        memberCount = level1CommissionRows.map { it.clientId }.distinct().size,
                         earnedAmount = l1Commission,
                         badgeColor = EmeraldPaid,
                         modifier = Modifier.weight(1f)
                     )
                     CommissionTierTile(
                         levelLabel = if (isHindi) "2रा स्तर" else "Level 2 (L2)",
-                        rateText = "₹30",
-                        memberCount = level2Members.size,
+                        rateText = "30%",
+                        memberCount = level2CommissionRows.map { it.clientId }.distinct().size,
                         earnedAmount = l2Commission,
                         badgeColor = NavyPrimary,
                         modifier = Modifier.weight(1f)
                     )
                     CommissionTierTile(
                         levelLabel = if (isHindi) "3रा स्तर" else "Level 3 (L3)",
-                        rateText = "₹20",
-                        memberCount = level3Members.size,
+                        rateText = "20%",
+                        memberCount = level3CommissionRows.map { it.clientId }.distinct().size,
                         earnedAmount = l3Commission,
                         badgeColor = GoldAccent,
                         modifier = Modifier.weight(1f)
@@ -954,7 +960,7 @@ fun UserDashboardScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = if (isHindi) "💡 कमीशन नियम: L1 डायरेक्ट सदस्य से ₹50 | L2 से ₹30 | L3 से ₹20 प्राप्त होता है।"
+                        text = if (isHindi) "💡 ट्रेडिंग रेफरल पूल: L1 50% | L2 30% | L3 20%। Paid और Pending रकम Sheet रिकॉर्ड से हैं।"
                         else "💡 Commission Rule: Direct L1 = ₹50/member | L2 = ₹30/member | L3 = ₹20/member",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
