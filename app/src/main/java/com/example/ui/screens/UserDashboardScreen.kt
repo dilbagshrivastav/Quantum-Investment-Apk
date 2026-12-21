@@ -1452,7 +1452,7 @@ private fun CommissionTierTile(
     levelLabel: String,
     rateText: String,
     memberCount: Int,
-    earnedAmount: Int,
+    earnedAmount: Double,
     badgeColor: Color,
     modifier: Modifier = Modifier
 ) {
@@ -1477,7 +1477,7 @@ private fun CommissionTierTile(
                 modifier = Modifier.padding(top = 4.dp)
             ) {
                 Text(
-                    text = "₹$earnedAmount",
+                    text = "₹${String.format("%.2f", earnedAmount)}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
