@@ -124,16 +124,19 @@ fun AdminDashboardScreen(
     // The known Quantum ₹500 x 24-month plan matures at ₹13,000; other plans use
     // their recorded principal until a separate maturity amount is defined.
     val completedPayoutByPlan = completedRepaymentsList.groupBy { it.planId }
-    fun maturityTarget(plan: PlanEntity): Double =
-        if (plan.monthlyAmount == 500.0 && plan.durationMonths == 24) 13000.0
-        else plan.monthlyAmount * plan.durationMonths
+    fun maturityTarget(plan: PlanEntity): Double? =
+        if (plan.monthlyAmount == 500.0 && plan.durationMonths == 24) 13000.0 else null
+    val plansMissingMaturity = allPlans.filter { maturityTarget(it) == null }
     val completedPlansNeedingPayout = allPlans.filter { plan ->
+        val target = maturityTarget(plan) ?: return@filter false
         plan.status.equals("Completed", ignoreCase = true) &&
-            completedPayoutByPlan[plan.planId].orEmpty().sumOf { it.amount } < maturityTarget(plan)
+            completedPayoutByPlan[plan.planId].orEmpty().sumOf { it.amount } < target
     }
+    // Only display liabilities whose maturity payout is explicitly known; never invent custom-plan returns.
     val totalOutstandingLiability = allPlans.sumOf { plan ->
+        val target = maturityTarget(plan) ?: return@sumOf 0.0
         val paidOut = completedPayoutByPlan[plan.planId].orEmpty().sumOf { it.amount }
-        (maturityTarget(plan) - paidOut).coerceAtLeast(0.0)
+        (target - paidOut).coerceAtLeast(0.0)
     }.toInt()
     val totalRepaymentPending = totalOutstandingLiability
 
@@ -178,9 +181,9 @@ fun AdminDashboardScreen(
             "plans_completed" -> allPlans.filter { it.status == "Completed" }.map { plan -> "${memberMap[plan.memberId]?.name ?: plan.memberId} • Plan #${plan.planNumber}" }
             "payments_paid" -> paidInstallments.map { payment -> "${memberMap[payment.memberId]?.name ?: payment.memberId} • Month ${payment.monthNumber} • ₹${payment.amount} • ${payment.paymentDate.orEmpty()}" }
             "repayments_done" -> completedRepaymentsList.map { payment -> "${memberMap[payment.memberId]?.name ?: payment.memberId} • ₹${payment.amount} • ${payment.repaymentDate}" }
-            "repayments_pending" -> completedPlansNeedingPayout.map { plan -> "${memberMap[plan.memberId]?.name ?: plan.memberId} • Plan #${plan.planNumber} • ₹${plan.monthlyAmount * plan.durationMonths}" }
-            "balance" -> listOf("Collection: ₹${totalPaymentCollected}", "Repayment paid: ₹${totalRepaymentDone}", "Available balance: ₹${currentAvailableBalance}")
-            else -> listOf("Pending repayment: ₹${totalRepaymentPending}", "Running plan liability: ₹${runningPlans * 12000}", "Total liability: ₹${totalOutstandingLiability}")
+            "repayments_pending" -> completedPlansNeedingPayout.map { plan -> "${memberMap[plan.memberId]?.name ?: plan.memberId} • Plan #${plan.planNumber} • ₹${maturityTarget(plan)?.toInt() ?: 0}" } + plansMissingMaturity.map { plan -> "${memberMap[plan.memberId]?.name ?: plan.memberId} • Plan #${plan.planNumber} • Maturity amount not recorded in Sheet" }
+            "balance" -> listOf("Collection: ₹${totalPaymentCollected}", "Repayment paid: ₹${totalRepaymentDone}", "Net collection balance: ₹${currentAvailableBalance}")
+            else -> listOf("Known repayment pending: ₹${totalRepaymentPending}", "Plans missing a recorded maturity amount: ${plansMissingMaturity.size}", "Known liability only: ₹${totalOutstandingLiability}")
         }
         AlertDialog(
             onDismissRequest = { selectedStatDetail = null },
@@ -628,7 +631,7 @@ fun AdminDashboardScreen(
                         onClick = { selectedStatDetail = "repayments_pending" }
                     )
                     StatCard(
-                        title = if (isHindi) "उपलब्ध बैलेंस" else "Available Balance",
+                        title = if (isHindi) "शुद्ध कलेक्शन बैलेंस" else "Net Collection Balance",
                         value = "₹$currentAvailableBalance",
                         icon = Icons.Default.AccountBalance,
                         color = GoldAccent,
@@ -638,7 +641,7 @@ fun AdminDashboardScreen(
                 }
                 // Outstanding Liability
                 StatCard(
-                    title = if (isHindi) "कुल देनदारी" else "Outstanding Liability",
+                    title = if (isHindi) "ज्ञात बकाया देनदारी" else "Known Outstanding Liability",
                     value = "₹$totalOutstandingLiability",
                     icon = Icons.Default.AssuredWorkload,
                     color = Color.Red,
