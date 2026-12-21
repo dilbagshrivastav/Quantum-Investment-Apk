@@ -1074,7 +1074,7 @@ private fun CommissionRateCard(
                 modifier = Modifier.padding(top = 2.dp)
             ) {
                 Text(
-                    text = "Total: ₹$totalAmt",
+                    text = "Total: ₹${String.format("%.2f", totalAmt)}",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     color = color,
