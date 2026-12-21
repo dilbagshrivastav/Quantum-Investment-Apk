@@ -138,6 +138,9 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     private val _tradingCommissions = MutableStateFlow<List<TradingCommissionModel>>(emptyList())
     val tradingCommissions: StateFlow<List<TradingCommissionModel>> = _tradingCommissions.asStateFlow()
+
+    private val _memberDownlineMembers = MutableStateFlow<List<MemberEntity>>(emptyList())
+    val memberDownlineMembers: StateFlow<List<MemberEntity>> = _memberDownlineMembers.asStateFlow()
     
     private val _schemeCommissions = MutableStateFlow<List<SchemeCommissionModel>>(emptyList())
     val schemeCommissions: StateFlow<List<SchemeCommissionModel>> = _schemeCommissions.asStateFlow()
@@ -1012,6 +1015,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         prefs.edit().remove("admin_session_token").remove("admin_password").commit()
         _currentUser.value = null
         _isAdminLoggedIn.value = false
+        _memberDownlineMembers.value = emptyList()
         _adminSelectedMemberId.value = null
         _loginError.value = null
         if (token.isNotBlank()) {
@@ -1440,6 +1444,28 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private suspend fun parseAndApplySheetData(json: org.json.JSONObject): String {
+        val downlineArray = json.optJSONArray("downlineMembers")
+        if (downlineArray != null) {
+            _memberDownlineMembers.value = buildList {
+                for (i in 0 until downlineArray.length()) {
+                    val item = downlineArray.optJSONObject(i) ?: continue
+                    val id = extractString(item, "memberId")
+                    if (id.isBlank()) continue
+                    add(MemberEntity(
+                        memberId = id,
+                        name = extractString(item, "name").ifBlank { "Member $id" },
+                        mobile = "",
+                        sponsorId = extractString(item, "sponsorId").ifBlank { null },
+                        joiningDate = extractString(item, "joiningDate"),
+                        passwordPin = "",
+                        status = extractString(item, "status").ifBlank { "Active" }
+                    ))
+                }
+            }
+        } else if (_isAdminLoggedIn.value) {
+            _memberDownlineMembers.value = emptyList()
+        }
+
         val members = json.optJSONArray("members") ?: json.optJSONArray("memberList")
         val plans = json.optJSONArray("plans") ?: json.optJSONArray("planList")
         val payments = json.optJSONArray("payments") ?: json.optJSONArray("installments") ?: json.optJSONArray("paymentList")
