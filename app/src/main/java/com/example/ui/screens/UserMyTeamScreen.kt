@@ -61,8 +61,11 @@ fun UserMyTeamScreen(
 
     val total3LevelMembersCount = hierarchy.totalMembersCount
     // Commission totals are calculated from this member's authenticated Google Sheet ledger rows.
+    fun normalizeMemberKey(value: String): String =
+        value.trim().lowercase().replace(Regex("[\\s\\u00A0-]+"), "").removePrefix("qi")
+
     val memberCommissionRows = remember(tradingCommissions, user.memberId) {
-        tradingCommissions.filter { it.referrerMemberId.equals(user.memberId, ignoreCase = true) }
+        tradingCommissions.filter { normalizeMemberKey(it.referrerMemberId) == normalizeMemberKey(user.memberId) }
     }
     val totalEarnedCommission = memberCommissionRows.sumOf { it.commissionAmount }
     val paidComm = memberCommissionRows.sumOf { it.paidAmount }
