@@ -53,7 +53,6 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val appTheme by viewModel.appTheme.collectAsStateWithLifecycle()
-    val appDesign by viewModel.appDesign.collectAsStateWithLifecycle()
             val appDesign by viewModel.appDesign.collectAsStateWithLifecycle()
             val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
 
@@ -72,6 +71,7 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
     val loginError by viewModel.loginError.collectAsStateWithLifecycle()
     val language by viewModel.language.collectAsStateWithLifecycle()
     val appTheme by viewModel.appTheme.collectAsStateWithLifecycle()
+    val appDesign by viewModel.appDesign.collectAsStateWithLifecycle()
     val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
     val thisMonthWinner by viewModel.thisMonthWinner.collectAsStateWithLifecycle()
     val allWinners by viewModel.allWinners.collectAsStateWithLifecycle()
