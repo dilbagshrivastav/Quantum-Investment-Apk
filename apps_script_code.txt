@@ -637,19 +637,26 @@ function authenticateMember(request) {
       var sponsorIdKey = normalizeDownlineId(sponsorRaw);
       var sponsorNameKey = normalizeDownlineName(sponsorRaw);
       var sponsorPhoneKey = normalizeDownlinePhone(sponsorRaw);
-      var sponsorMatches = parentKeys.some(function(parent) {
-        return (sponsorIdKey && sponsorIdKey === parent.id) ||
-          (sponsorNameKey && parent.name && sponsorNameKey === parent.name) ||
-          (sponsorPhoneKey && parent.phone && sponsorPhoneKey === parent.phone);
-      });
-      if (!downId || seenDownline[normalizedDownId] || !sponsorMatches) continue;
+      var matchedParent = null;
+      for (var parentIndex = 0; parentIndex < parentKeys.length; parentIndex++) {
+        var parent = parentKeys[parentIndex];
+        if ((sponsorIdKey && sponsorIdKey === parent.id) ||
+            (sponsorNameKey && parent.name && sponsorNameKey === parent.name) ||
+            (sponsorPhoneKey && parent.phone && sponsorPhoneKey === parent.phone)) {
+          matchedParent = parent;
+          break;
+        }
+      }
+      if (!downId || seenDownline[normalizedDownId] || !matchedParent) continue;
       seenDownline[normalizedDownId] = true;
       var downName = String(values[di][nameIdxForDownline] || "").trim();
       var downPhone = String(values[di][mobIdx] || "").trim();
       downlineMembers.push({
         memberId: downId,
         name: downName,
-        sponsorId: sponsorRaw,
+        // Return the canonical parent member ID, not a legacy sponsor name/phone.
+        // The Android hierarchy can then reliably calculate L1/L2/L3.
+        sponsorId: matchedParent.id,
         joiningDate: String(values[di][dateIdxForDownline] || "").trim(),
         status: String(values[di][statusIdx] || "Active").trim(),
         level: levelNo
