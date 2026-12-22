@@ -523,7 +523,8 @@ function authenticateMember(request) {
 
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getSheetByName("Members");
-  var values = sheet.getDataRange().getValues();
+  // Display values preserve IDs and PINs with leading zeroes and formatted numeric cells.
+  var values = sheet.getDataRange().getDisplayValues();
   if (values.length < 2) {
     cache.put(throttleKey, String(attempts + 1), 900);
     return jsonResponse({status:"ERROR", message:"Account not found or PIN incorrect."});
@@ -546,11 +547,16 @@ function authenticateMember(request) {
     var status = String(row[statusIdx] || "Active").trim().toLowerCase();
     var mobileDigits = String(row[mobIdx] || "").replace(/\D/g, "");
     var identifierDigits = identifier.replace(/\D/g, "");
-    var normalizeMemberId = function(value) { return String(value || "").toLowerCase().replace(/\s+/g, "").replace(/-/g, "").replace(/^qi/, ""); };
-                var idMatch = normalizeMemberId(identifier) === normalizeMemberId(memberId) && normalizeMemberId(memberId) !== "admin001";
+    var normalizeMemberId = function(value) {
+      return String(value || "").toLowerCase().replace(/[\\s\\u00a0-]+/g, "").replace(/^qi/i, "");
+    };
+    var idMatch = normalizeMemberId(identifier) === normalizeMemberId(memberId) &&
+      normalizeMemberId(memberId) !== "admin001";
     var mobileMatch = identifierDigits.length >= 10 && mobileDigits.length >= 10 &&
       identifierDigits.slice(-10) === mobileDigits.slice(-10);
-    var nameMatch = identifier === name.toLowerCase() && name.length > 0;
+    var normalizedIdentifierName = identifier.replace(/\\s+/g, " ").trim();
+    var normalizedMemberName = name.toLowerCase().replace(/\\s+/g, " ").trim();
+    var nameMatch = normalizedIdentifierName === normalizedMemberName && name.length > 0;
     if ((idMatch || mobileMatch || nameMatch) &&
         String(row[pinIdx] || "").trim() === pin &&
         status !== "inactive" && status !== "blocked") {
@@ -790,7 +796,11 @@ function getSchemeCommissionList(ss) {
   return jsonResponse({status:"ERROR", message:"Trading commission record was not found."});
 }
 
-            function saveTradingTrade(request) {
+            function normalizeQuantumMemberId_(value) {
+  return String(value || "").toLowerCase().replace(/[\\s\\u00a0-]+/g, "").replace(/^qi/i, "");
+}
+
+function saveTradingTrade(request) {
   var t = request.trade || {};
   var clientId = String(t.clientId || "").trim();
   var clientName = String(t.clientName || "").trim();
@@ -820,13 +830,13 @@ function getSchemeCommissionList(ss) {
   var sponsorIdx = findHeaderIndex(headers, ["sponsorid", "referralid", "sponsor", "referral"], 3);
   var clientMemberExists = false;
   for (var cm = 1; cm < memberRows.length; cm++) {
-    if (String(memberRows[cm][idIdx] || "").trim().toLowerCase() === memberId.toLowerCase()) { clientMemberExists = true; break; }
+    if (normalizeQuantumMemberId_(memberRows[cm][idIdx]) === normalizeQuantumMemberId_(memberId)) { clientMemberExists = true; break; }
   }
   if (!clientMemberExists) return jsonResponse({status:"ERROR", message:"Client Member ID was not found in the Members sheet."});
   for (var level = 1; level <= 3 && currentId; level++) {
     var found = null;
     for (var mi = 1; mi < memberRows.length; mi++) {
-      if (String(memberRows[mi][idIdx] || "").trim().toLowerCase() === currentId.toLowerCase()) {
+      if (normalizeQuantumMemberId_(memberRows[mi][idIdx]) === normalizeQuantumMemberId_(currentId)) {
         found = memberRows[mi];
         break;
       }
