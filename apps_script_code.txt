@@ -620,27 +620,47 @@ function authenticateMember(request) {
   var nameIdxForDownline = findHeaderIndex(headers, ["name", "membername", "customername"], 1);
   var dateIdxForDownline = findHeaderIndex(headers, ["joiningdate", "date"], 4);
   var seenDownline = {};
-  var normalizeDownlineId = function(value) { return String(value || "").toLowerCase().replace(/\s+/g, "").replace(/-/g, "").replace(/^qi/, ""); };
-  var parentIds = [normalizeDownlineId(matched.memberId)];
+  var normalizeDownlineId = function(value) { return String(value || "").toLowerCase().replace(/[\\s\\u00a0-]+/g, "").replace(/^qi/i, ""); };
+  var normalizeDownlineName = function(value) { return String(value || "").toLowerCase().replace(/\\s+/g, " ").trim(); };
+  var normalizeDownlinePhone = function(value) { return String(value || "").replace(/\\D/g, "").slice(-10); };
+  var parentKeys = [{
+    id: normalizeDownlineId(matched.memberId),
+    name: normalizeDownlineName(matched.name),
+    phone: normalizeDownlinePhone(matched.mobile)
+  }];
   for (var levelNo = 1; levelNo <= 3; levelNo++) {
-    var nextParentIds = [];
+    var nextParentKeys = [];
     for (var di = 1; di < values.length; di++) {
       var downId = String(values[di][idIdx] || "").trim();
       var normalizedDownId = normalizeDownlineId(downId);
-      var downSponsor = normalizeDownlineId(values[di][sponsorIdxForDownline]);
-      if (!downId || seenDownline[normalizedDownId] || parentIds.indexOf(downSponsor) < 0) continue;
+      var sponsorRaw = String(values[di][sponsorIdxForDownline] || "").trim();
+      var sponsorIdKey = normalizeDownlineId(sponsorRaw);
+      var sponsorNameKey = normalizeDownlineName(sponsorRaw);
+      var sponsorPhoneKey = normalizeDownlinePhone(sponsorRaw);
+      var sponsorMatches = parentKeys.some(function(parent) {
+        return (sponsorIdKey && sponsorIdKey === parent.id) ||
+          (sponsorNameKey && parent.name && sponsorNameKey === parent.name) ||
+          (sponsorPhoneKey && parent.phone && sponsorPhoneKey === parent.phone);
+      });
+      if (!downId || seenDownline[normalizedDownId] || !sponsorMatches) continue;
       seenDownline[normalizedDownId] = true;
+      var downName = String(values[di][nameIdxForDownline] || "").trim();
+      var downPhone = String(values[di][mobIdx] || "").trim();
       downlineMembers.push({
         memberId: downId,
-        name: String(values[di][nameIdxForDownline] || "").trim(),
-        sponsorId: String(values[di][sponsorIdxForDownline] || "").trim(),
+        name: downName,
+        sponsorId: sponsorRaw,
         joiningDate: String(values[di][dateIdxForDownline] || "").trim(),
         status: String(values[di][statusIdx] || "Active").trim(),
         level: levelNo
       });
-      nextParentIds.push(normalizedDownId);
+      nextParentKeys.push({
+        id: normalizedDownId,
+        name: normalizeDownlineName(downName),
+        phone: normalizeDownlinePhone(downPhone)
+      });
     }
-    parentIds = nextParentIds;
+    parentKeys = nextParentKeys;
   }
 
   var sharedData = getAllDataForAdmin(ss);
@@ -652,7 +672,7 @@ function authenticateMember(request) {
       || String(item.clientId || "").trim().toLowerCase() === matched.memberId.toLowerCase();
   });
   var memberTradingCommissions = (sharedData.tradingCommissions || []).filter(function(item) {
-    return String(item.referrerMemberId || "").trim().toLowerCase() === matched.memberId.toLowerCase();
+    return normalizeDownlineId(item.referrerMemberId) === normalizeDownlineId(matched.memberId);
   });
   return jsonResponse({
     status:"SUCCESS",
