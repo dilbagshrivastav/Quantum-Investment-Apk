@@ -15,8 +15,12 @@ object ReferralCalculator {
         val tClean = normalize(tId)
 
         if (sClean.isNotEmpty() && sClean == tClean) return true
-        if (s.equals(target.mobile.trim(), ignoreCase = true)) return true
-        if (s.equals(target.name.trim(), ignoreCase = true)) return true
+        val normalizedSponsorName = s.trim().lowercase().replace(Regex("\\s+"), " ")
+        val normalizedTargetName = target.name.trim().lowercase().replace(Regex("\\s+"), " ")
+        if (normalizedSponsorName.isNotBlank() && normalizedSponsorName == normalizedTargetName) return true
+        val sponsorPhone = s.filter { it.isDigit() }.takeLast(10)
+        val targetPhone = target.mobile.filter { it.isDigit() }.takeLast(10)
+        if (sponsorPhone.length == 10 && sponsorPhone == targetPhone) return true
 
         return false
     }
