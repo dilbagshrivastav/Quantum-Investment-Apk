@@ -53,9 +53,11 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val appTheme by viewModel.appTheme.collectAsStateWithLifecycle()
+    val appDesign by viewModel.appDesign.collectAsStateWithLifecycle()
+            val appDesign by viewModel.appDesign.collectAsStateWithLifecycle()
             val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
 
-            QuantumTheme(appTheme = appTheme, darkTheme = isDarkMode) {
+            QuantumTheme(appTheme = appTheme, darkTheme = isDarkMode, designStyle = appDesign) {
                 QuantumMainApp(viewModel = viewModel)
             }
         }
@@ -708,6 +710,8 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                                 user = user,
                                 language = language,
                                 currentTheme = appTheme,
+                                currentDesign = appDesign,
+                                onSelectDesign = { design -> viewModel.setAppDesign(design) },
                                 isDarkMode = isDarkMode,
                                 onToggleLanguage = { viewModel.toggleLanguage() },
                                 onSelectTheme = { theme -> viewModel.setAppTheme(theme) },
