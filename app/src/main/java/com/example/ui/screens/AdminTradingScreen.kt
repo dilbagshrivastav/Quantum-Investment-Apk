@@ -31,7 +31,7 @@ fun AdminTradingScreen(
     var selectedMember by remember { mutableStateOf<MemberEntity?>(null) }
     var memberMenuExpanded by remember { mutableStateOf(false) }
     var gross by remember { mutableStateOf("") }
-    var tradeDate by remember { mutableStateOf(java.text.SimpleDateFormat("dd-MM-yyyy", Locale.getDefault()).format(java.util.Date())) }
+    var entryMonth by remember { mutableStateOf(java.text.SimpleDateFormat("MM-yyyy", Locale.getDefault()).format(java.util.Date())) }
     var remarks by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -71,7 +71,8 @@ fun AdminTradingScreen(
         item {
             Card {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (hi) "नया ट्रेड रिकॉर्ड" else "Record a trade", style = MaterialTheme.typography.titleLarge)
+                    Text(if (hi) "महीने के अंत में मासिक एंट्री" else "Month-end profit entry", style = MaterialTheme.typography.titleLarge)
+                    Text(if (hi) "हर सदस्य के लिए महीने में एक बार कुल नेट प्रॉफिट दर्ज करें। यह Google Sheet में सेव होगा और कमीशन अपने आप बनेगा।" else "Enter one consolidated net profit per member for each month. It is saved to Google Sheets and referral commissions are calculated automatically.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     Box {
                         OutlinedTextField(
                             value = selectedMember?.let { "${it.name} • ${it.memberId}" }.orEmpty(),
@@ -89,7 +90,8 @@ fun AdminTradingScreen(
                         }
                     }
                     OutlinedTextField(gross, { gross = it.filter { ch -> ch.isDigit() || ch == '.' } }, Modifier.fillMaxWidth(), label = { Text(if (hi) "नेट प्रॉफिट (₹)" else "Net profit (₹)") }, singleLine = true)
-                    OutlinedTextField(tradeDate, { tradeDate = it }, Modifier.fillMaxWidth(), label = { Text(if (hi) "तिथि (DD-MM-YYYY)" else "Trade date (DD-MM-YYYY)") }, singleLine = true)
+                    OutlinedTextField(entryMonth, { entryMonth = it.filter { ch -> ch.isDigit() || ch == '-' } }, Modifier.fillMaxWidth(), label = { Text(if (hi) "महीना (MM-YYYY)" else "Month (MM-YYYY)") }, singleLine = true)
+                    Text(if (hi) "उदाहरण: दिसंबर 2026 के लिए 12-2026 लिखें। सेव होने पर महीने की आखिरी तारीख दर्ज होगी।" else "Example: enter 12-2026 for December 2026. The saved record uses the last calendar day of that month.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedTextField(remarks, { remarks = it }, Modifier.fillMaxWidth(), label = { Text(if (hi) "टिप्पणी" else "Remarks") }, minLines = 2)
                     Divider()
                     SplitRow(if (hi) "नेट प्रॉफिट" else "Net profit", fmt.format(net), true)
@@ -108,7 +110,17 @@ fun AdminTradingScreen(
                         onClick = {
                             saving = true
                             message = null
-                            onSaveTrade(selectedMember!!.memberId, selectedMember!!.name, selectedMember!!.memberId, selectedMember!!.sponsorId.orEmpty(), grossValue, 0.0, tradeDate, remarks) { ok, msg ->
+                            val parsedMonth = runCatching { java.text.SimpleDateFormat("MM-yyyy", Locale.getDefault()).apply { isLenient = false }.parse(entryMonth) }.getOrNull()
+                            if (parsedMonth == null) {
+                                saving = false
+                                message = if (hi) "महीना MM-YYYY में सही भरें।" else "Enter month in MM-YYYY format."
+                                return@Button
+                            }
+                            val monthCalendar = java.util.Calendar.getInstance().apply { time = parsedMonth; set(java.util.Calendar.DAY_OF_MONTH, getActualMaximum(java.util.Calendar.DAY_OF_MONTH)) }
+                            val monthEndDate = java.text.SimpleDateFormat("dd-MM-yyyy", Locale.getDefault()).format(monthCalendar.time)
+                            val monthMarker = java.text.SimpleDateFormat("yyyy-MM", Locale.getDefault()).format(parsedMonth)
+                            val monthlyRemarks = "[MONTHLY:$monthMarker] " + remarks.trim()
+                            onSaveTrade(selectedMember!!.memberId, selectedMember!!.name, selectedMember!!.memberId, selectedMember!!.sponsorId.orEmpty(), grossValue, 0.0, monthEndDate, monthlyRemarks) { ok, msg ->
                                 saving = false
                                 message = msg
                                 if (ok) {
