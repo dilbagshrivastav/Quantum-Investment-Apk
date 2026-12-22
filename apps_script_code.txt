@@ -855,14 +855,25 @@ function saveTradingTrade(request) {
   if (!clientMemberExists) return jsonResponse({status:"ERROR", message:"Client Member ID was not found in the Members sheet."});
   for (var level = 1; level <= 3 && currentId; level++) {
     var found = null;
+    var currentKey = normalizeQuantumMemberId_(currentId);
+    var currentNameKey = String(currentId || "").toLowerCase().replace(/\s+/g, " ").trim();
+    var currentPhoneKey = String(currentId || "").replace(/\D/g, "").slice(-10);
+    var nameIdxForReferral = findHeaderIndex(headers, ["name", "membername", "customername"], 1);
+    var mobileIdxForReferral = findHeaderIndex(headers, ["mobile", "phone", "contact", "mobileno"], 2);
     for (var mi = 1; mi < memberRows.length; mi++) {
-      if (normalizeQuantumMemberId_(memberRows[mi][idIdx]) === normalizeQuantumMemberId_(currentId)) {
+      var rowId = String(memberRows[mi][idIdx] || "").trim();
+      var rowName = String(memberRows[mi][nameIdxForReferral] || "").toLowerCase().replace(/\s+/g, " ").trim();
+      var rowPhone = String(memberRows[mi][mobileIdxForReferral] || "").replace(/\D/g, "").slice(-10);
+      if (normalizeQuantumMemberId_(rowId) === currentKey ||
+          (currentNameKey && rowName === currentNameKey) ||
+          (currentPhoneKey.length === 10 && rowPhone === currentPhoneKey)) {
         found = memberRows[mi];
         break;
       }
     }
     if (!found) break;
-    referralIds.push({memberId:currentId, level:level});
+    var canonicalReferrerId = String(found[idIdx] || "").trim();
+    referralIds.push({memberId:canonicalReferrerId, level:level});
     currentId = String(found[sponsorIdx] || "").trim();
   }
 
