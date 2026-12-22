@@ -841,6 +841,20 @@ function saveTradingTrade(request) {
   var referralPool = managementFee * 0.50;
   var tradeId = "TRD_" + Utilities.getUuid();
 
+  // Monthly consolidated entry: allow only one saved profit record per member/month.
+  var monthlyMatch = remarks.match(/^\\[MONTHLY:(\\d{4}-\\d{2})\\]/);
+  if (monthlyMatch) {
+    var existingTradeSheet = ss.getSheetByName("Trading_Transactions");
+    var existingRows = existingTradeSheet.getDataRange().getValues();
+    for (var existingIndex = 1; existingIndex < existingRows.length; existingIndex++) {
+      var existingRemarks = String(existingRows[existingIndex][13] || "");
+      if (normalizeQuantumMemberId_(existingRows[existingIndex][3]) === normalizeQuantumMemberId_(memberId) &&
+          existingRemarks.indexOf("[MONTHLY:" + monthlyMatch[1] + "]") === 0) {
+        return jsonResponse({status:"ERROR", message:"Monthly trading entry already exists for this member and month. Do not add it twice."});
+      }
+    }
+  }
+
   var referralIds = [];
   var currentId = referralId;
   var memberSheet = ss.getSheetByName("Members");
