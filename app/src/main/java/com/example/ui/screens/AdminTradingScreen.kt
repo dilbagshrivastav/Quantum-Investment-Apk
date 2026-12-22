@@ -65,8 +65,8 @@ fun AdminTradingScreen(
 
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Text(if (hi) "ट्रेडिंग प्रॉफिट और कमीशन" else "Trading Profit & Commission", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text(if (hi) "सिर्फ मेंबर चुनें और नेट प्रॉफिट दर्ज करें। 80% क्लाइंट, 20% मैनेजमेंट और रेफरल कमीशन अपने आप निकलेगा।" else "Select a member and enter net profit only. The 80/20 split and referral commissions are calculated automatically.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (hi) "मासिक ट्रेडिंग प्रॉफिट और कमीशन" else "Monthly Trading Profit & Commission", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(if (hi) "महीने के अंत में हर सदस्य का कुल नेट प्रॉफिट एक बार दर्ज करें। 80% क्लाइंट, 20% मैनेजमेंट और रेफरल कमीशन अपने आप निकलेगा।" else "At month-end, enter each member's consolidated net profit once. The 80/20 split and referral commissions are calculated automatically.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item {
             Card {
