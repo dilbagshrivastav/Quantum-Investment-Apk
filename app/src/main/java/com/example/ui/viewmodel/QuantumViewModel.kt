@@ -307,7 +307,10 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 _syncMessage.value = message
                 onResult(false, message)
             } else {
-                syncFromGoogleSheet { ok, message -> onResult(ok, message) }
+                val savedMessage = result.getOrNull() ?: "Trading commission payout saved to Google Sheet."
+                _syncMessage.value = savedMessage
+                onResult(true, savedMessage)
+                syncFromGoogleSheet()
             }
         }
     }
