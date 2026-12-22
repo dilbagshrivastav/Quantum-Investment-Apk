@@ -8,11 +8,13 @@ object ReferralCalculator {
         if (candidateSponsor.isNullOrBlank()) return false
         val s = candidateSponsor.trim()
         val tId = target.memberId.trim()
-        val sClean = s.removePrefix("QI").removePrefix("qi").trim()
-        val tClean = tId.removePrefix("QI").removePrefix("qi").trim()
+        fun normalize(value: String): String =
+            value.trim().lowercase().replace(Regex("[\\s\\u00A0-]+"), "").removePrefix("qi")
 
-        if (s.equals(tId, ignoreCase = true)) return true
-        if (sClean.isNotEmpty() && tClean.isNotEmpty() && sClean.equals(tClean, ignoreCase = true)) return true
+        val sClean = normalize(s)
+        val tClean = normalize(tId)
+
+        if (sClean.isNotEmpty() && sClean == tClean) return true
         if (s.equals(target.mobile.trim(), ignoreCase = true)) return true
         if (s.equals(target.name.trim(), ignoreCase = true)) return true
 
