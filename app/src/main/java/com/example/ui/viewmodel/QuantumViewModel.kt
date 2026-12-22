@@ -276,7 +276,11 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
             }
             val result = syncManager.saveTradingTrade(url, token, trade)
             if (result.isSuccess) {
-                syncFromGoogleSheet { ok, message -> onResult(ok, message) }
+                val savedMessage = result.getOrNull() ?: "Trading record saved to Google Sheet."
+                _syncMessage.value = savedMessage
+                // Confirm the write immediately; a later refresh failure must not report a saved trade as failed.
+                onResult(true, savedMessage)
+                syncFromGoogleSheet()
             } else {
                 val message = result.exceptionOrNull()?.message ?: "Trading record could not be saved."
                 _syncMessage.value = message
