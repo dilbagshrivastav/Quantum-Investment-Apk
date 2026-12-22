@@ -695,7 +695,12 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                             5 -> MemberTradingStatementScreen(
                                 member = user,
                                 trades = tradingTrades.filter { it.memberId.equals(user.memberId, true) || it.clientId.equals(user.memberId, true) },
-                                commissions = tradingCommissions.filter { it.referrerMemberId.equals(user.memberId, true) },
+                                commissions = tradingCommissions.filter {
+                                    it.referrerMemberId.trim().lowercase()
+                                        .replace(Regex("[\\s\\u00A0-]+"), "").removePrefix("qi") ==
+                                        user.memberId.trim().lowercase()
+                                            .replace(Regex("[\\s\\u00A0-]+"), "").removePrefix("qi")
+                                },
                                 language = language
                             )
 
