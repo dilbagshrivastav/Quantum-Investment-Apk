@@ -768,8 +768,20 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                     _loginError.value = "Authenticated member ID was missing."
                     return@launch
                 }
-                val memberToken = response.optString("memberSessionToken")
-                if (memberToken.isBlank()) throw IllegalStateException("Member session token was not issued by Google Sheet.")
+                // Accept the canonical response field plus compatibility aliases used by
+                // earlier Apps Script deployments. Never continue without a server-issued token.
+                val memberToken = sequenceOf(
+                    response.optString("memberSessionToken"),
+                    response.optString("member_session_token"),
+                    response.optString("memberToken"),
+                    response.optString("sessionToken")
+                ).firstOrNull { it.isNotBlank() && it != "null" }.orEmpty()
+                if (memberToken.isBlank()) {
+                    throw IllegalStateException(
+                        "Google Sheet login succeeded but returned no member session token. " +
+                            "The Apps Script deployment connected to this app is outdated."
+                    )
+                }
                 getApplication<Application>().getSharedPreferences("member_prefs", android.content.Context.MODE_PRIVATE)
                     .edit().putString("member_session_token", memberToken).putString("member_id", memberId).apply()
                 repository.retainOnlyMemberData(memberId)
