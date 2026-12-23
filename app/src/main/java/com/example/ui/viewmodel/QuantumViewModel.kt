@@ -89,6 +89,21 @@ data class AnnouncementModel(
     val author: String = "Qurratulain Committee"
 )
 
+
+data class HealthProfile(
+    val age: Int = 30, val heightCm: Double = 165.0, val weightKg: Double = 60.0,
+    val targetWeightKg: Double = 60.0, val fitnessGoal: String = "General Fitness",
+    val activityLevel: String = "Moderate"
+)
+data class HealthEntry(
+    val recordId: String, val entryDate: String, val category: String, val activity: String,
+    val value: Double, val unit: String, val durationMinutes: Int, val details: String
+)
+data class HealthAdminOverview(
+    val registeredMembers: Int = 0, val activeToday: Int = 0,
+    val active7Days: Int = 0, val active30Days: Int = 0, val entriesToday: Int = 0
+)
+
 class QuantumViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getDatabase(application, viewModelScope)
@@ -124,6 +139,19 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     private val _isDarkMode = MutableStateFlow(false)
     val isDarkMode: StateFlow<Boolean> = _isDarkMode.asStateFlow()
+
+    private val _healthProfile = MutableStateFlow(HealthProfile())
+    val healthProfile: StateFlow<HealthProfile> = _healthProfile.asStateFlow()
+    private val _healthEntries = MutableStateFlow<List<HealthEntry>>(emptyList())
+    val healthEntries: StateFlow<List<HealthEntry>> = _healthEntries.asStateFlow()
+    private val _healthMessage = MutableStateFlow("")
+    val healthMessage: StateFlow<String> = _healthMessage.asStateFlow()
+    private val _healthAdminOverview = MutableStateFlow(HealthAdminOverview())
+    val healthAdminOverview: StateFlow<HealthAdminOverview> = _healthAdminOverview.asStateFlow()
+    private val _healthAdminMemberEntries = MutableStateFlow<List<HealthEntry>>(emptyList())
+    val healthAdminMemberEntries: StateFlow<List<HealthEntry>> = _healthAdminMemberEntries.asStateFlow()
+    private val _healthAdminMemberProfile = MutableStateFlow<HealthProfile?>(null)
+    val healthAdminMemberProfile: StateFlow<HealthProfile?> = _healthAdminMemberProfile.asStateFlow()
 
     // Winner Management State
     private val _thisMonthWinner = MutableStateFlow<WinnerModel?>(null)
@@ -727,6 +755,10 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                     _loginError.value = "Authenticated member ID was missing."
                     return@launch
                 }
+                val memberToken = response.optString("memberSessionToken")
+                if (memberToken.isBlank()) throw IllegalStateException("Member session token was not issued by Google Sheet.")
+                getApplication<Application>().getSharedPreferences("member_prefs", android.content.Context.MODE_PRIVATE)
+                    .edit().putString("member_session_token", memberToken).putString("member_id", memberId).apply()
                 repository.retainOnlyMemberData(memberId)
                 val authenticatedMember = repository.getMemberDirect(memberId)
                 if (authenticatedMember == null || memberId.isBlank()) {
@@ -1034,6 +1066,9 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
         val token = prefs.getString("admin_session_token", "").orEmpty()
         prefs.edit().remove("admin_session_token").remove("admin_password").commit()
+        getApplication<Application>().getSharedPreferences("member_prefs", android.content.Context.MODE_PRIVATE).edit().clear().apply()
+        _healthEntries.value = emptyList()
+        _healthProfile.value = HealthProfile()
         _currentUser.value = null
         _isAdminLoggedIn.value = false
         _memberDownlineMembers.value = emptyList()
@@ -2056,6 +2091,107 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearSyncMessage() {
         _syncMessage.value = null
+    }
+
+
+    fun loadMemberHealth(memberId: String) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val token = app.getSharedPreferences("member_prefs", android.content.Context.MODE_PRIVATE).getString("member_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            if (token.isBlank() || url.isBlank()) { _healthMessage.value = "Health session unavailable. Please sign in again."; return@launch }
+            val result = syncManager.memberHealthAction(url, token, "HEALTH_GET_DATA")
+            if (result.isFailure) { _healthMessage.value = result.exceptionOrNull()?.message ?: "Health data could not be loaded."; return@launch }
+            val json = result.getOrNull() ?: return@launch
+            _healthProfile.value = parseHealthProfile(json.optJSONObject("profile"))
+            _healthEntries.value = parseHealthEntries(json.optJSONArray("entries"))
+            _healthMessage.value = ""
+            syncManager.memberHealthAction(url, token, "HEALTH_TRACK_USAGE", org.json.JSONObject().put("activity","HEALTH_OPEN"))
+        }
+    }
+
+    fun saveHealthProfile(profile: HealthProfile) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val token = app.getSharedPreferences("member_prefs", android.content.Context.MODE_PRIVATE).getString("member_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val fields = org.json.JSONObject().put("profile", org.json.JSONObject().apply {
+                put("age", profile.age); put("heightCm", profile.heightCm); put("weightKg", profile.weightKg)
+                put("targetWeightKg", profile.targetWeightKg); put("fitnessGoal", profile.fitnessGoal); put("activityLevel", profile.activityLevel)
+            })
+            val result = syncManager.memberHealthAction(url, token, "HEALTH_SAVE_PROFILE", fields)
+            _healthMessage.value = if (result.isSuccess) "Health profile saved to Google Sheet." else (result.exceptionOrNull()?.message ?: "Profile save failed.")
+            if (result.isSuccess) { _healthProfile.value = profile; loadMemberHealth(_currentUser.value?.memberId.orEmpty()) }
+        }
+    }
+
+    fun saveHealthEntry(entry: HealthEntry) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val token = app.getSharedPreferences("member_prefs", android.content.Context.MODE_PRIVATE).getString("member_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val fields = org.json.JSONObject().put("entry", org.json.JSONObject().apply {
+                put("recordId", entry.recordId); put("entryDate", entry.entryDate); put("category", entry.category)
+                put("activity", entry.activity); put("value", entry.value); put("unit", entry.unit)
+                put("durationMinutes", entry.durationMinutes); put("details", entry.details)
+            })
+            val result = syncManager.memberHealthAction(url, token, "HEALTH_SAVE_ENTRY", fields)
+            _healthMessage.value = if (result.isSuccess) "Entry saved to Google Sheet." else (result.exceptionOrNull()?.message ?: "Entry save failed.")
+            if (result.isSuccess) loadMemberHealth(_currentUser.value?.memberId.orEmpty())
+        }
+    }
+
+    fun deleteHealthEntry(recordId: String) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val token = app.getSharedPreferences("member_prefs", android.content.Context.MODE_PRIVATE).getString("member_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val result = syncManager.memberHealthAction(url, token, "HEALTH_DELETE_ENTRY", org.json.JSONObject().put("recordId",recordId))
+            _healthMessage.value = if (result.isSuccess) "Entry deleted." else (result.exceptionOrNull()?.message ?: "Delete failed.")
+            if (result.isSuccess) loadMemberHealth(_currentUser.value?.memberId.orEmpty())
+        }
+    }
+
+    fun loadHealthAdminOverview() {
+        viewModelScope.launch {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val result = syncManager.adminHealthAction(url, token, "HEALTH_ADMIN_OVERVIEW")
+            result.getOrNull()?.let { j ->
+                _healthAdminOverview.value = HealthAdminOverview(j.optInt("registeredMembers"),j.optInt("activeToday"),j.optInt("active7Days"),j.optInt("active30Days"),j.optInt("entriesToday"))
+            }
+            if (result.isFailure) _healthMessage.value = result.exceptionOrNull()?.message ?: "Admin Health report failed."
+        }
+    }
+
+    fun loadHealthAdminMemberReport(memberId: String) {
+        viewModelScope.launch {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val result = syncManager.adminHealthAction(url, token, "HEALTH_ADMIN_MEMBER_REPORT", org.json.JSONObject().put("memberId",memberId))
+            result.getOrNull()?.let { j ->
+                _healthAdminMemberProfile.value = parseHealthProfile(j.optJSONObject("profile"))
+                _healthAdminMemberEntries.value = parseHealthEntries(j.optJSONArray("entries"))
+            }
+            if (result.isFailure) _healthMessage.value = result.exceptionOrNull()?.message ?: "Member Health report failed."
+        }
+    }
+
+    private fun parseHealthProfile(j: org.json.JSONObject?): HealthProfile {
+        if (j == null) return HealthProfile()
+        return HealthProfile(j.optInt("age",30),j.optDouble("heightCm",165.0),j.optDouble("weightKg",60.0),j.optDouble("targetWeightKg",60.0),j.optString("fitnessGoal","General Fitness"),j.optString("activityLevel","Moderate"))
+    }
+
+    private fun parseHealthEntries(array: org.json.JSONArray?): List<HealthEntry> {
+        if (array == null) return emptyList()
+        return buildList {
+            for (i in 0 until array.length()) {
+                val j = array.optJSONObject(i) ?: continue
+                add(HealthEntry(j.optString("recordId"),j.optString("entryDate"),j.optString("category"),j.optString("activity"),j.optDouble("value"),j.optString("unit"),j.optInt("durationMinutes"),j.optString("details")))
+            }
+        }
     }
 
 }
