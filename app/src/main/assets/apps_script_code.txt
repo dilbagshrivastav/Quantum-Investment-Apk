@@ -43,7 +43,7 @@ function doPost(e) {
     if (request.action === "AUTH_MEMBER") return authenticateMember(request);
     if (request.action === "CHANGE_MEMBER_PIN") return changeMemberPin(request);
     if (request.action === "AUTH_ADMIN") return authenticateAdmin(request);
-    if (request.action === "HEALTH_GET_DATA" || request.action === "HEALTH_SAVE_PROFILE" || request.action === "HEALTH_SAVE_ENTRY" || request.action === "HEALTH_DELETE_ENTRY" || request.action === "HEALTH_TRACK_USAGE") return handleMemberHealthRequest(request);
+    if (request.action === "HEALTH_GET_DATA" || request.action === "HEALTH_SAVE_PROFILE" || request.action === "HEALTH_SAVE_ENTRY" || request.action === "HEALTH_DELETE_ENTRY" || request.action === "HEALTH_TRACK_USAGE" || request.action === "HEALTH_SAVE_AI_REPORT") return handleMemberHealthRequest(request);
     if (request.action === "HEALTH_ADMIN_OVERVIEW" || request.action === "HEALTH_ADMIN_MEMBER_REPORT") {
       if (!isValidAdminSession(request.sessionToken)) return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
       return handleAdminHealthRequest(request);
@@ -1362,6 +1362,16 @@ function handleMemberHealthRequest(request) {
     healthUpsertById_(ss.getSheetByName("Health_Entries"),id,record);
     return jsonResponse({status:"SUCCESS",message:"Health entry saved to Google Sheet.",recordId:id});
   }
+  if (action === "HEALTH_SAVE_AI_REPORT") {
+    var report = request.report || {};
+    var period = String(report.periodType || "Daily");
+    var summary = String(report.summary || "").slice(0,4000);
+    var advice = String(report.advice || "").slice(0,6000);
+    if (!summary && !advice) return jsonResponse({status:"ERROR",message:"AI report content is empty."});
+    var reportId = "HLR_" + Utilities.getUuid();
+    ss.getSheetByName("Health_AI_Reports").appendRow([reportId,memberId,period,String(report.periodStart || ""),String(report.periodEnd || ""),summary,advice,new Date()]);
+    return jsonResponse({status:"SUCCESS",message:"AI Trainer report saved.",reportId:reportId});
+  }
   if (action === "HEALTH_DELETE_ENTRY") {
     var recordId = String(request.recordId || "");
     var sh = ss.getSheetByName("Health_Entries"), rows = sh.getDataRange().getValues();
@@ -1372,7 +1382,7 @@ function handleMemberHealthRequest(request) {
     }
     return jsonResponse({status:"ERROR",message:"Health entry not found."});
   }
-  if (action === "HEALTH_GET_DATA") return jsonResponse({status:"SUCCESS",profile:healthProfileFor_(ss,memberId),entries:healthEntriesFor_(ss,memberId),goals:healthRowsForMember_(ss,"Health_Goals",memberId),usageCount:healthUsageCount_(ss,memberId)});
+  if (action === "HEALTH_GET_DATA") return jsonResponse({status:"SUCCESS",profile:healthProfileFor_(ss,memberId),entries:healthEntriesFor_(ss,memberId),goals:healthRowsForMember_(ss,"Health_Goals",memberId),aiReports:healthReportsFor_(ss,memberId),usageCount:healthUsageCount_(ss,memberId)});
   return jsonResponse({status:"ERROR",message:"Unsupported Health action."});
 }
 function healthProfileFor_(ss, memberId) {
@@ -1390,6 +1400,11 @@ function healthRowsForMember_(ss,sheetName,memberId) {
   for(var i=1;i<rows.length;i++) if(normalizeQuantumMemberId_(rows[i][1])===normalizeQuantumMemberId_(memberId)) out.push(rows[i]);
   return out;
 }
+function healthReportsFor_(ss,memberId) {
+  var rows=ss.getSheetByName("Health_AI_Reports").getDataRange().getValues(), out=[];
+  for(var i=1;i<rows.length;i++) if(normalizeQuantumMemberId_(rows[i][1])===normalizeQuantumMemberId_(memberId)) out.push({reportId:String(rows[i][0]),periodType:String(rows[i][2]),periodStart:String(rows[i][3]),periodEnd:String(rows[i][4]),summary:String(rows[i][5]),advice:String(rows[i][6]),createdAt:String(rows[i][7])});
+  return out.reverse();
+}
 function healthUsageCount_(ss,memberId) {
   var rows=ss.getSheetByName("Health_Usage").getDataRange().getValues(), count=0, cutoff=Date.now()-30*24*60*60*1000;
   for(var i=1;i<rows.length;i++) if(normalizeQuantumMemberId_(rows[i][1])===normalizeQuantumMemberId_(memberId) && new Date(rows[i][3]).getTime()>=cutoff) count++;
@@ -1401,7 +1416,7 @@ function handleAdminHealthRequest(request) {
   if(action==="HEALTH_ADMIN_MEMBER_REPORT") {
     var memberId=String(request.memberId||"").trim();
     if(!memberId || !healthMemberExists_(ss,memberId)) return jsonResponse({status:"ERROR",message:"Member not found."});
-    return jsonResponse({status:"SUCCESS",memberId:memberId,profile:healthProfileFor_(ss,memberId),entries:healthEntriesFor_(ss,memberId),usageCount:healthUsageCount_(ss,memberId)});
+    return jsonResponse({status:"SUCCESS",memberId:memberId,profile:healthProfileFor_(ss,memberId),entries:healthEntriesFor_(ss,memberId),aiReports:healthReportsFor_(ss,memberId),usageCount:healthUsageCount_(ss,memberId)});
   }
   var rows=ss.getSheetByName("Health_Usage").getDataRange().getValues(), today=new Date(), todayKey=Utilities.formatDate(today,Session.getScriptTimeZone(),"yyyy-MM-dd"), weekCut=Date.now()-7*86400000, monthCut=Date.now()-30*86400000;
   var activeToday={}, activeWeek={}, activeMonth={}, entryRows=ss.getSheetByName("Health_Entries").getDataRange().getValues();
