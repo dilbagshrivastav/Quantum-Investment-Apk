@@ -102,6 +102,10 @@ data class HealthEntry(
     val recordId: String, val entryDate: String, val category: String, val activity: String,
     val value: Double, val unit: String, val durationMinutes: Int, val details: String
 )
+data class HealthAiReport(
+    val reportId: String, val periodType: String, val periodStart: String,
+    val periodEnd: String, val summary: String, val advice: String
+)
 data class HealthAdminOverview(
     val registeredMembers: Int = 0, val activeToday: Int = 0,
     val active7Days: Int = 0, val active30Days: Int = 0, val entriesToday: Int = 0
@@ -149,6 +153,8 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     val healthEntries: StateFlow<List<HealthEntry>> = _healthEntries.asStateFlow()
     private val _healthMessage = MutableStateFlow("")
     private val _healthAiAdvice = MutableStateFlow("")
+    private val _healthAiReports = MutableStateFlow<List<HealthAiReport>>(emptyList())
+    val healthAiReports: StateFlow<List<HealthAiReport>> = _healthAiReports.asStateFlow()
     val healthAiAdvice: StateFlow<String> = _healthAiAdvice.asStateFlow()
     private val _healthAiLoading = MutableStateFlow(false)
     val healthAiLoading: StateFlow<Boolean> = _healthAiLoading.asStateFlow()
@@ -2112,6 +2118,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
             val json = result.getOrNull() ?: return@launch
             _healthProfile.value = parseHealthProfile(json.optJSONObject("profile"))
             _healthEntries.value = parseHealthEntries(json.optJSONArray("entries"))
+            _healthAiReports.value = parseHealthAiReports(json.optJSONArray("aiReports"))
             _healthMessage.value = ""
             syncManager.memberHealthAction(url, token, "HEALTH_TRACK_USAGE", org.json.JSONObject().put("activity","HEALTH_OPEN"))
         }
@@ -2181,6 +2188,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
             result.getOrNull()?.let { j ->
                 _healthAdminMemberProfile.value = parseHealthProfile(j.optJSONObject("profile"))
                 _healthAdminMemberEntries.value = parseHealthEntries(j.optJSONArray("entries"))
+                _healthAiReports.value = parseHealthAiReports(j.optJSONArray("aiReports"))
             }
             if (result.isFailure) _healthMessage.value = result.exceptionOrNull()?.message ?: "Member Health report failed."
         }
@@ -2239,6 +2247,16 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     private fun parseHealthProfile(j: org.json.JSONObject?): HealthProfile {
         if (j == null) return HealthProfile()
         return HealthProfile(j.optInt("age",30),j.optDouble("heightCm",165.0),j.optDouble("weightKg",60.0),j.optDouble("targetWeightKg",60.0),j.optString("fitnessGoal","General Fitness"),j.optString("activityLevel","Moderate"))
+    }
+
+    private fun parseHealthAiReports(array: org.json.JSONArray?): List<HealthAiReport> {
+        if (array == null) return emptyList()
+        return buildList {
+            for (i in 0 until array.length()) {
+                val j = array.optJSONObject(i) ?: continue
+                add(HealthAiReport(j.optString("reportId"),j.optString("periodType"),j.optString("periodStart"),j.optString("periodEnd"),j.optString("summary"),j.optString("advice")))
+            }
+        }
     }
 
     private fun parseHealthEntries(array: org.json.JSONArray?): List<HealthEntry> {
