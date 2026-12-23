@@ -41,6 +41,7 @@ private fun adminMoreItems(isHindi: Boolean) = listOf(
     AdminMoreItem(7, if (isHindi) "सिंक" else "Sync", Icons.Default.CloudSync, "admin_nav_sync"),
     AdminMoreItem(8, if (isHindi) "₹500 प्लान कमीशन" else "₹500 Plan Commission", Icons.Default.AccountTree, "admin_nav_commission"),
     AdminMoreItem(10, if (isHindi) "ट्रेडिंग" else "Trading", Icons.Default.ShowChart, "admin_nav_trading")
+    ,AdminMoreItem(11, if (isHindi) "हेल्थ रिपोर्ट" else "Health Reports", Icons.Default.Favorite, "admin_nav_health")
 )
 
 class MainActivity : ComponentActivity() {
@@ -350,6 +351,25 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                         )
 
                         NavigationBarItem(
+                            selected = userTab == 6 && !showPlanHistoryScreen && !showUserPortfolioScreen,
+                            onClick = {
+                                userTab = 6
+                                showPlanHistoryScreen = false
+                                showUserPortfolioScreen = false
+                            },
+                            icon = { Icon(Icons.Default.Favorite, contentDescription = null) },
+                            label = { Text(if (isHindi) "हेल्थ" else "Health", fontSize = 10.sp) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.secondary,
+                                indicatorColor = MaterialTheme.colorScheme.secondary,
+                                unselectedIconColor = Color.LightGray,
+                                unselectedTextColor = Color.LightGray
+                            ),
+                            modifier = Modifier.testTag("user_nav_health")
+                        )
+
+                        NavigationBarItem(
                             selected = userTab == 3 && !showPlanHistoryScreen && !showUserPortfolioScreen,
                             onClick = {
                                 userTab = 3
@@ -630,6 +650,11 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                                     viewModel.payTradingCommission(commissionId, amount, method, reference, date, callback)
                                 }
                             )
+                            11 -> AdminHealthScreen(
+                                viewModel = viewModel,
+                                members = allMembers,
+                                language = language
+                            )
                         }
                     }
                 } else {
@@ -693,6 +718,12 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                             )
 
                             4 -> CalculatorsScreen(language = language)
+
+                            6 -> HealthLifestyleScreen(
+                                viewModel = viewModel,
+                                memberId = user.memberId,
+                                language = language
+                            )
 
                             5 -> MemberTradingStatementScreen(
                                 member = user,
