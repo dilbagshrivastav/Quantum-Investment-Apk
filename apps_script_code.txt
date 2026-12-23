@@ -43,6 +43,11 @@ function doPost(e) {
     if (request.action === "AUTH_MEMBER") return authenticateMember(request);
     if (request.action === "CHANGE_MEMBER_PIN") return changeMemberPin(request);
     if (request.action === "AUTH_ADMIN") return authenticateAdmin(request);
+    if (request.action === "HEALTH_GET_DATA" || request.action === "HEALTH_SAVE_PROFILE" || request.action === "HEALTH_SAVE_ENTRY" || request.action === "HEALTH_DELETE_ENTRY" || request.action === "HEALTH_TRACK_USAGE") return handleMemberHealthRequest(request);
+    if (request.action === "HEALTH_ADMIN_OVERVIEW" || request.action === "HEALTH_ADMIN_MEMBER_REPORT") {
+      if (!isValidAdminSession(request.sessionToken)) return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
+      return handleAdminHealthRequest(request);
+    }
     // Every administrative read/write below this point requires a valid server session.
     if (!isValidAdminSession(request.sessionToken)) {
       return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
@@ -681,9 +686,12 @@ function authenticateMember(request) {
   var memberTradingCommissions = (sharedData.tradingCommissions || []).filter(function(item) {
     return normalizeDownlineId(item.referrerMemberId) === normalizeDownlineId(matched.memberId);
   });
+  var memberSessionToken = Utilities.getUuid() + Utilities.getUuid();
+  PropertiesService.getScriptProperties().setProperty("QI_MEMBER_SESSION_" + memberSessionToken, JSON.stringify({memberId:matched.memberId, expiresAt:Date.now()+30*24*60*60*1000}));
   return jsonResponse({
     status:"SUCCESS",
     authenticated:true,
+    memberSessionToken:memberSessionToken,
     members:[matched],
     plans:plans,
     payments:payments,
@@ -1241,6 +1249,7 @@ function ensureAll7SheetsExist(ss) {
               if (tradingCommissionSheet.getLastColumn() < 14) tradingCommissionSheet.getRange(1, 1, 1, 14).setValues([["Commission ID", "Trade ID", "Client ID", "Referrer Member ID", "Level", "Pool Share (%)", "Commission Amount", "Status", "Date", "Paid Date", "Payment Method", "Transaction Number", "Paid Amount", "Balance Amount"]]);
               getOrCreateSheet(ss, "Trading_Commission_Payments", ["Payment ID", "Commission ID", "Member ID", "Amount Paid", "Paid Date", "Payment Method", "Transaction Number"], "#D9EAD3");
               getOrCreateSheet(ss, "Scheme_Commissions", ["Entry ID", "Member ID", "Amount", "Entry Type", "Date", "Payment Method", "Transaction Number", "Remarks"], "#FCE5CD");
+  ensureHealthSheets_(ss);
 }
 
 function getOrCreateSheet(ss, name, headers, tabColor) {
@@ -1275,4 +1284,131 @@ function findHeaderIndex(headers, aliases, defaultIdx) {
     }
   }
   return defaultIdx;
+}
+
+
+// ================= QUANTUM HEALTH & LIFESTYLE MODULE =================
+function ensureHealthSheets_(ss) {
+  getOrCreateSheet(ss, "Health_Profile", ["Member ID","Age","Height CM","Weight KG","Target Weight KG","Fitness Goal","Activity Level","Updated At"], "#D9EAD3");
+  getOrCreateSheet(ss, "Health_Entries", ["Record ID","Member ID","Entry Date","Category","Activity","Value","Unit","Duration Minutes","Details","Created At","Updated At"], "#CFE2F3");
+  getOrCreateSheet(ss, "Health_Goals", ["Goal ID","Member ID","Goal Date","Goal Type","Target Value","Unit","Created At"], "#FFF2CC");
+  getOrCreateSheet(ss, "Health_Usage", ["Usage ID","Member ID","Activity","Used At"], "#EAD1DC");
+  getOrCreateSheet(ss, "Health_AI_Reports", ["Report ID","Member ID","Period Type","Period Start","Period End","Summary","Advice","Created At"], "#D0E0E3");
+}
+function healthMemberFromToken_(token) {
+  if (!token || String(token).length < 32) return null;
+  var key = "QI_MEMBER_SESSION_" + String(token);
+  var raw = PropertiesService.getScriptProperties().getProperty(key);
+  if (!raw) return null;
+  try {
+    var session = JSON.parse(raw);
+    if (Number(session.expiresAt || 0) < Date.now()) {
+      PropertiesService.getScriptProperties().deleteProperty(key);
+      return null;
+    }
+    return String(session.memberId || "");
+  } catch (e) { return null; }
+}
+function healthMemberExists_(ss, memberId) {
+  var sh = ss.getSheetByName("Members");
+  if (!sh || sh.getLastRow() < 2) return false;
+  var rows = sh.getRange(2,1,sh.getLastRow()-1,1).getDisplayValues();
+  var target = normalizeQuantumMemberId_(memberId);
+  return rows.some(function(r){ return normalizeQuantumMemberId_(r[0]) === target; });
+}
+function healthUpsertById_(sheet, id, row) {
+  var values = sheet.getDataRange().getValues();
+  for (var i=1;i<values.length;i++) {
+    if (String(values[i][0] || "") === id) {
+      sheet.getRange(i+1,1,1,row.length).setValues([row]);
+      return;
+    }
+  }
+  sheet.appendRow(row);
+}
+function handleMemberHealthRequest(request) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  ensureHealthSheets_(ss);
+  var memberId = healthMemberFromToken_(request.memberSessionToken);
+  if (!memberId || !healthMemberExists_(ss, memberId)) return jsonResponse({status:"ERROR",code:"MEMBER_AUTH_REQUIRED",message:"Please sign in again to access Health & Lifestyle."});
+  var action = String(request.action || "");
+  if (action === "HEALTH_TRACK_USAGE") {
+    ss.getSheetByName("Health_Usage").appendRow(["USE_"+Utilities.getUuid(),memberId,String(request.activity || "HEALTH_OPEN"),new Date()]);
+    return jsonResponse({status:"SUCCESS",message:"Usage recorded."});
+  }
+  if (action === "HEALTH_SAVE_PROFILE") {
+    var p = request.profile || {};
+    var age = Number(p.age), height = Number(p.heightCm), weight = Number(p.weightKg), target = Number(p.targetWeightKg);
+    if (!isFinite(age) || age < 13 || age > 110 || !isFinite(height) || height < 80 || height > 250 || !isFinite(weight) || weight < 20 || weight > 350 || !isFinite(target) || target < 20 || target > 350) return jsonResponse({status:"ERROR",message:"Enter valid age, height and weight details."});
+    var row = [memberId,age,height,weight,target,String(p.fitnessGoal || "General Fitness"),String(p.activityLevel || "Moderate"),new Date()];
+    var sh = ss.getSheetByName("Health_Profile"), rows = sh.getDataRange().getValues(), found = false;
+    for (var i=1;i<rows.length;i++) if (normalizeQuantumMemberId_(rows[i][0]) === normalizeQuantumMemberId_(memberId)) { sh.getRange(i+1,1,1,row.length).setValues([row]); found=true; break; }
+    if (!found) sh.appendRow(row);
+    return jsonResponse({status:"SUCCESS",message:"Health profile saved.",profile:p});
+  }
+  if (action === "HEALTH_SAVE_ENTRY") {
+    var e = request.entry || {};
+    var category = String(e.category || "").toUpperCase();
+    var allowed = ["EXERCISE","YOGA","WATER","READING","SLEEP","FOOD","NOTE"];
+    var date = String(e.entryDate || "").trim();
+    var activity = String(e.activity || "").trim();
+    var value = Number(e.value || 0), duration = Number(e.durationMinutes || 0);
+    if (allowed.indexOf(category) < 0 || !date || !activity || !isFinite(value) || value < 0 || !isFinite(duration) || duration < 0) return jsonResponse({status:"ERROR",message:"Entry category, date, activity and valid values are required."});
+    var id = String(e.recordId || "") || "HLT_"+Utilities.getUuid();
+    var now = new Date();
+    var record = [id,memberId,date,category,activity,value,String(e.unit || ""),duration,String(e.details || "").slice(0,1000),now,now];
+    healthUpsertById_(ss.getSheetByName("Health_Entries"),id,record);
+    return jsonResponse({status:"SUCCESS",message:"Health entry saved to Google Sheet.",recordId:id});
+  }
+  if (action === "HEALTH_DELETE_ENTRY") {
+    var recordId = String(request.recordId || "");
+    var sh = ss.getSheetByName("Health_Entries"), rows = sh.getDataRange().getValues();
+    for (var i=rows.length-1;i>=1;i--) {
+      if (String(rows[i][0]) === recordId && normalizeQuantumMemberId_(rows[i][1]) === normalizeQuantumMemberId_(memberId)) {
+        sh.deleteRow(i+1); return jsonResponse({status:"SUCCESS",message:"Health entry deleted."});
+      }
+    }
+    return jsonResponse({status:"ERROR",message:"Health entry not found."});
+  }
+  if (action === "HEALTH_GET_DATA") return jsonResponse({status:"SUCCESS",profile:healthProfileFor_(ss,memberId),entries:healthEntriesFor_(ss,memberId),goals:healthRowsForMember_(ss,"Health_Goals",memberId),usageCount:healthUsageCount_(ss,memberId)});
+  return jsonResponse({status:"ERROR",message:"Unsupported Health action."});
+}
+function healthProfileFor_(ss, memberId) {
+  var rows=ss.getSheetByName("Health_Profile").getDataRange().getValues();
+  for(var i=1;i<rows.length;i++) if(normalizeQuantumMemberId_(rows[i][0])===normalizeQuantumMemberId_(memberId)) return {memberId:String(rows[i][0]),age:Number(rows[i][1]||0),heightCm:Number(rows[i][2]||0),weightKg:Number(rows[i][3]||0),targetWeightKg:Number(rows[i][4]||0),fitnessGoal:String(rows[i][5]||""),activityLevel:String(rows[i][6]||"")};
+  return null;
+}
+function healthEntriesFor_(ss,memberId) {
+  var rows=ss.getSheetByName("Health_Entries").getDataRange().getValues(), out=[];
+  for(var i=1;i<rows.length;i++) if(normalizeQuantumMemberId_(rows[i][1])===normalizeQuantumMemberId_(memberId)) out.push({recordId:String(rows[i][0]),memberId:String(rows[i][1]),entryDate:String(rows[i][2]),category:String(rows[i][3]),activity:String(rows[i][4]),value:Number(rows[i][5]||0),unit:String(rows[i][6]||""),durationMinutes:Number(rows[i][7]||0),details:String(rows[i][8]||"")});
+  return out.reverse();
+}
+function healthRowsForMember_(ss,sheetName,memberId) {
+  var rows=ss.getSheetByName(sheetName).getDataRange().getValues(), out=[];
+  for(var i=1;i<rows.length;i++) if(normalizeQuantumMemberId_(rows[i][1])===normalizeQuantumMemberId_(memberId)) out.push(rows[i]);
+  return out;
+}
+function healthUsageCount_(ss,memberId) {
+  var rows=ss.getSheetByName("Health_Usage").getDataRange().getValues(), count=0, cutoff=Date.now()-30*24*60*60*1000;
+  for(var i=1;i<rows.length;i++) if(normalizeQuantumMemberId_(rows[i][1])===normalizeQuantumMemberId_(memberId) && new Date(rows[i][3]).getTime()>=cutoff) count++;
+  return count;
+}
+function handleAdminHealthRequest(request) {
+  var ss=SpreadsheetApp.getActiveSpreadsheet(); ensureHealthSheets_(ss);
+  var action=String(request.action||"");
+  if(action==="HEALTH_ADMIN_MEMBER_REPORT") {
+    var memberId=String(request.memberId||"").trim();
+    if(!memberId || !healthMemberExists_(ss,memberId)) return jsonResponse({status:"ERROR",message:"Member not found."});
+    return jsonResponse({status:"SUCCESS",memberId:memberId,profile:healthProfileFor_(ss,memberId),entries:healthEntriesFor_(ss,memberId),usageCount:healthUsageCount_(ss,memberId)});
+  }
+  var rows=ss.getSheetByName("Health_Usage").getDataRange().getValues(), today=new Date(), todayKey=Utilities.formatDate(today,Session.getScriptTimeZone(),"yyyy-MM-dd"), weekCut=Date.now()-7*86400000, monthCut=Date.now()-30*86400000;
+  var activeToday={}, activeWeek={}, activeMonth={}, entryRows=ss.getSheetByName("Health_Entries").getDataRange().getValues();
+  for(var i=1;i<rows.length;i++) {
+    var id=String(rows[i][1]||""), time=new Date(rows[i][3]).getTime();
+    if(Utilities.formatDate(new Date(rows[i][3]),Session.getScriptTimeZone(),"yyyy-MM-dd")===todayKey) activeToday[id]=true;
+    if(time>=weekCut) activeWeek[id]=true;
+    if(time>=monthCut) activeMonth[id]=true;
+  }
+  var registered=ss.getSheetByName("Members").getLastRow()-1;
+  return jsonResponse({status:"SUCCESS",registeredMembers:Math.max(0,registered),activeToday:Object.keys(activeToday).length,active7Days:Object.keys(activeWeek).length,active30Days:Object.keys(activeMonth).length,entriesToday:entryRows.slice(1).filter(function(r){return Utilities.formatDate(new Date(r[2]),Session.getScriptTimeZone(),"yyyy-MM-dd")===todayKey;}).length});
 }
