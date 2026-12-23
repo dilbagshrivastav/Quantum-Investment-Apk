@@ -1,0 +1,224 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.db.MemberEntity
+import com.example.ui.viewmodel.HealthEntry
+import com.example.ui.viewmodel.HealthProfile
+import com.example.ui.viewmodel.QuantumViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun HealthLifestyleScreen(viewModel: QuantumViewModel, memberId: String, language: String) {
+    val profile by viewModel.healthProfile.collectAsStateWithLifecycle()
+    val entries by viewModel.healthEntries.collectAsStateWithLifecycle()
+    val message by viewModel.healthMessage.collectAsStateWithLifecycle()
+    var age by remember(profile) { mutableStateOf(profile.age.toString()) }
+    var height by remember(profile) { mutableStateOf(profile.heightCm.toString()) }
+    var weight by remember(profile) { mutableStateOf(profile.weightKg.toString()) }
+    var target by remember(profile) { mutableStateOf(profile.targetWeightKg.toString()) }
+    var goal by remember(profile) { mutableStateOf(profile.fitnessGoal) }
+    var level by remember(profile) { mutableStateOf(profile.activityLevel) }
+    var category by remember { mutableStateOf("EXERCISE") }
+    var activity by remember { mutableStateOf("Jumping Jacks") }
+    var amount by remember { mutableStateOf("20") }
+    var unit by remember { mutableStateOf("reps") }
+    var duration by remember { mutableStateOf("5") }
+    var details by remember { mutableStateOf("") }
+    val today = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
+    LaunchedEffect(memberId) { viewModel.loadMemberHealth(memberId) }
+    val todayEntries = entries.filter { it.entryDate == today }
+    val water = todayEntries.filter { it.category == "WATER" }.sumOf { it.value }
+    val exercise = todayEntries.filter { it.category == "EXERCISE" || it.category == "YOGA" }.sumOf { it.durationMinutes }
+    val pages = todayEntries.filter { it.category == "READING" }.sumOf { it.value }
+    val advice = when {
+        todayEntries.isEmpty() -> "आज की गतिविधियाँ दर्ज करें। फिर Trainer आपकी प्रगति के आधार पर सुझाव देगा।"
+        exercise < 20 -> "आज अपनी क्षमता के अनुसार थोड़ी वॉक या हल्की गतिविधि जोड़ें।"
+        water < 2 -> "आज पानी की दर्ज मात्रा कम है। अपनी जरूरत और स्वास्थ्य स्थिति के अनुसार पानी लें।"
+        pages < 5 -> "आज 10 मिनट पढ़ने का लक्ष्य रखें और पेज दर्ज करें।"
+        else -> "अच्छी प्रगति! नियमितता बनाए रखें और आराम के लिए भी समय निकालें।"
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(top = 14.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("MY HEALTH & LIFESTYLE", style = MaterialTheme.typography.labelLarge)
+                    Text("अपनी सेहत, अपनी प्रगति", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                    Text("Member ID: " + memberId, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HealthMetricCard("पानी", water.toInt().toString() + " L", Icons.Default.WaterDrop, Modifier.weight(1f))
+                HealthMetricCard("एक्सरसाइज", exercise.toString() + " min", Icons.Default.FitnessCenter, Modifier.weight(1f))
+                HealthMetricCard("रीडिंग", pages.toInt().toString() + " पेज", Icons.Default.MenuBook, Modifier.weight(1f))
+            }
+        }
+        item {
+            Card(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Trainer की आज की सलाह", fontWeight = FontWeight.Bold)
+                    }
+                    Text(advice)
+                    Text("यह शुरुआती नियम-आधारित सुझाव है, चिकित्सा सलाह नहीं।", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item {
+            Text("मेरी Health Profile", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Card(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(age, { age = it }, label = { Text("उम्र") }, modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(height, { height = it }, label = { Text("लंबाई cm") }, modifier = Modifier.weight(1f), singleLine = true)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(weight, { weight = it }, label = { Text("वजन kg") }, modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(target, { target = it }, label = { Text("लक्ष्य वजन") }, modifier = Modifier.weight(1f), singleLine = true)
+                    }
+                    OutlinedTextField(goal, { goal = it }, label = { Text("Fitness Goal") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(level, { level = it }, label = { Text("Activity Level") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Button(onClick = {
+                        val a=age.toIntOrNull(); val h=height.toDoubleOrNull(); val w=weight.toDoubleOrNull(); val t=target.toDoubleOrNull()
+                        if (a!=null && h!=null && w!=null && t!=null) viewModel.saveHealthProfile(HealthProfile(a,h,w,t,goal,level))
+                    }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Save, null); Spacer(Modifier.width(8.dp)); Text("प्रोफाइल सेव करें") }
+                }
+            }
+        }
+        item {
+            Text("आज की नई एंट्री", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Card(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    listOf("EXERCISE","YOGA","WATER","READING","SLEEP","FOOD","NOTE").chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            row.forEach { type ->
+                                FilterChip(selected = category==type, onClick = {
+                                    category=type
+                                    when(type) {
+                                        "WATER" -> { activity="Water"; unit="litres"; amount="1" }
+                                        "READING" -> { activity="Book reading"; unit="pages"; amount="10" }
+                                        "SLEEP" -> { activity="Sleep"; unit="hours"; amount="7" }
+                                        "YOGA" -> { activity="Yoga"; unit="minutes"; amount="15" }
+                                        "FOOD" -> { activity="Meal"; unit="meal"; amount="1" }
+                                        "NOTE" -> { activity="Personal note"; unit="note"; amount="1" }
+                                        else -> { activity="Jumping Jacks"; unit="reps"; amount="20" }
+                                    }
+                                }, label = { Text(type) })
+                            }
+                        }
+                    }
+                    OutlinedTextField(activity, { activity=it }, label = { Text("गतिविधि / किताब / भोजन") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(amount, { amount=it }, label = { Text("मात्रा") }, modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(unit, { unit=it }, label = { Text("Unit") }, modifier = Modifier.weight(1f), singleLine = true)
+                    }
+                    OutlinedTextField(duration, { duration=it }, label = { Text("समय (मिनट)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(details, { details=it }, label = { Text("विवरण / नोट") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                    Button(onClick = {
+                        viewModel.saveHealthEntry(HealthEntry("",today,category,activity,amount.toDoubleOrNull() ?: 0.0,unit,duration.toIntOrNull() ?: 0,details))
+                        details=""
+                    }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.AddCircle, null); Spacer(Modifier.width(8.dp)); Text("Google Sheet में सेव करें") }
+                }
+            }
+        }
+        item { Text("मेरी हाल की एंट्री", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        items(entries.take(40), key = { it.recordId }) { entry ->
+            Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(entry.activity, fontWeight = FontWeight.Bold)
+                        Text(entry.category + " • " + entry.entryDate, style = MaterialTheme.typography.labelSmall)
+                        Text(entry.value.toString() + " " + entry.unit + " • " + entry.durationMinutes + " min", style = MaterialTheme.typography.bodySmall)
+                        if (entry.details.isNotBlank()) Text(entry.details, style = MaterialTheme.typography.bodySmall)
+                    }
+                    IconButton(onClick = { viewModel.deleteHealthEntry(entry.recordId) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete entry", tint = MaterialTheme.colorScheme.error) }
+                }
+            }
+        }
+        if (message.isNotBlank()) item { Text(message, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+@Composable
+private fun HealthMetricCard(label: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier) {
+    Card(modifier=modifier, shape=RoundedCornerShape(18.dp), colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)) {
+        Column(Modifier.padding(10.dp), verticalArrangement=Arrangement.spacedBy(4.dp)) {
+            Icon(icon, contentDescription=null, tint=MaterialTheme.colorScheme.onSecondaryContainer)
+            Text(value, style=MaterialTheme.typography.titleMedium, fontWeight=FontWeight.ExtraBold)
+            Text(label, style=MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@Composable
+fun AdminHealthScreen(viewModel: QuantumViewModel, members: List<MemberEntity>, language: String) {
+    val overview by viewModel.healthAdminOverview.collectAsStateWithLifecycle()
+    val reportEntries by viewModel.healthAdminMemberEntries.collectAsStateWithLifecycle()
+    val reportProfile by viewModel.healthAdminMemberProfile.collectAsStateWithLifecycle()
+    var selectedId by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { viewModel.loadHealthAdminOverview() }
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp), contentPadding=PaddingValues(vertical=16.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("Health & Lifestyle Admin", style=MaterialTheme.typography.headlineSmall, fontWeight=FontWeight.ExtraBold)
+            Text("सदस्यों की वास्तविक Health Trainer गतिविधि", color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        item {
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                HealthMetricCard("Registered", overview.registeredMembers.toString(), Icons.Default.People, Modifier.weight(1f))
+                HealthMetricCard("आज Active", overview.activeToday.toString(), Icons.Default.Bolt, Modifier.weight(1f))
+            }
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                HealthMetricCard("7 दिन Active", overview.active7Days.toString(), Icons.Default.DateRange, Modifier.weight(1f))
+                HealthMetricCard("30 दिन Active", overview.active30Days.toString(), Icons.Default.Insights, Modifier.weight(1f))
+            }
+            HealthMetricCard("आज की Entries", overview.entriesToday.toString(), Icons.Default.EditNote, Modifier.fillMaxWidth())
+        }
+        item {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Text("Member Reports", style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold, modifier=Modifier.weight(1f))
+                IconButton(onClick={ viewModel.loadHealthAdminOverview() }) { Icon(Icons.Default.Refresh, contentDescription="Refresh") }
+            }
+        }
+        items(members, key={it.memberId}) { member ->
+            Card(modifier=Modifier.fillMaxWidth().clickable { selectedId=member.memberId; viewModel.loadHealthAdminMemberReport(member.memberId) }, shape=RoundedCornerShape(16.dp)) {
+                Row(Modifier.padding(14.dp), verticalAlignment=Alignment.CenterVertically) {
+                    Icon(Icons.Default.AccountCircle, null); Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) { Text(member.name, fontWeight=FontWeight.Bold); Text(member.memberId, style=MaterialTheme.typography.labelSmall) }
+                    Icon(Icons.Default.ChevronRight, null)
+                }
+            }
+        }
+        if (selectedId.isNotBlank()) {
+            item {
+                Text("Report: " + selectedId, style=MaterialTheme.typography.titleMedium, fontWeight=FontWeight.Bold)
+                Text("Profile: " + (reportProfile?.age ?: 0) + " yrs • " + (reportProfile?.weightKg ?: 0.0) + " kg • " + (reportProfile?.fitnessGoal ?: ""))
+                Text("Total entries: " + reportEntries.size, color=MaterialTheme.colorScheme.primary, fontWeight=FontWeight.Bold)
+            }
+            items(reportEntries, key={"admin_"+it.recordId}) { entry ->
+                ListItem(headlineContent={Text(entry.activity, fontWeight=FontWeight.Bold)}, supportingContent={Text(entry.entryDate+" • "+entry.category+" • "+entry.value+" "+entry.unit+" • "+entry.durationMinutes+" min")})
+            }
+        }
+    }
+}
