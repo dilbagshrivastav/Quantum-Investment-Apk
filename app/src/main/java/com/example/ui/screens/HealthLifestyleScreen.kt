@@ -210,6 +210,7 @@ fun AdminHealthScreen(viewModel: QuantumViewModel, members: List<MemberEntity>, 
     val overview by viewModel.healthAdminOverview.collectAsStateWithLifecycle()
     val reportEntries by viewModel.healthAdminMemberEntries.collectAsStateWithLifecycle()
     val reportProfile by viewModel.healthAdminMemberProfile.collectAsStateWithLifecycle()
+    val adminAiReports by viewModel.healthAiReports.collectAsStateWithLifecycle()
     var selectedId by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { viewModel.loadHealthAdminOverview() }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=16.dp), contentPadding=PaddingValues(vertical=16.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -248,6 +249,11 @@ fun AdminHealthScreen(viewModel: QuantumViewModel, members: List<MemberEntity>, 
                 Text("Report: " + selectedId, style=MaterialTheme.typography.titleMedium, fontWeight=FontWeight.Bold)
                 Text("Profile: " + (reportProfile?.age ?: 0) + " yrs • " + (reportProfile?.weightKg ?: 0.0) + " kg • " + (reportProfile?.fitnessGoal ?: ""))
                 Text("Total entries: " + reportEntries.size, color=MaterialTheme.colorScheme.primary, fontWeight=FontWeight.Bold)
+                Text("AI Reports: " + adminAiReports.size, color=MaterialTheme.colorScheme.primary, fontWeight=FontWeight.Bold)
+                adminAiReports.take(3).forEach { report ->
+                    Text(report.periodType + " report • " + report.periodStart + " to " + report.periodEnd, fontWeight=FontWeight.Bold)
+                    Text(report.advice, style=MaterialTheme.typography.bodySmall)
+                }
             }
             items(reportEntries, key={"admin_"+it.recordId}) { entry ->
                 ListItem(headlineContent={Text(entry.activity, fontWeight=FontWeight.Bold)}, supportingContent={Text(entry.entryDate+" • "+entry.category+" • "+entry.value+" "+entry.unit+" • "+entry.durationMinutes+" min")})
