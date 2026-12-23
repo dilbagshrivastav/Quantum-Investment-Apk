@@ -1795,5 +1795,45 @@ class GoogleSheetsSyncManager {
             }
         """.trimIndent()
     }
+
+    suspend fun memberHealthAction(webAppUrl: String, memberToken: String, action: String, fields: JSONObject = JSONObject()): Result<JSONObject> =
+        postHealthJson(webAppUrl, action, fields, memberToken, "")
+
+    suspend fun adminHealthAction(webAppUrl: String, adminToken: String, action: String, fields: JSONObject = JSONObject()): Result<JSONObject> =
+        postHealthJson(webAppUrl, action, fields, "", adminToken)
+
+    private suspend fun postHealthJson(
+        webAppUrl: String, action: String, fields: JSONObject, memberToken: String, adminToken: String
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val invalid = validateWebAppUrl(webAppUrl)
+        if (invalid != null) return@withContext Result.failure(Exception(invalid))
+        if (memberToken.isBlank() && adminToken.isBlank()) return@withContext Result.failure(Exception("A valid signed-in session is required."))
+        try {
+            val payload = JSONObject(fields.toString()).apply {
+                put("action", action)
+                if (memberToken.isNotBlank()) put("memberSessionToken", memberToken)
+                if (adminToken.isNotBlank()) put("sessionToken", adminToken)
+            }
+            val request = Request.Builder().url(webAppUrl.trim())
+                .header("Accept", "application/json")
+                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful || body.isBlank() || body.contains("<html", ignoreCase = true)) {
+                    return@withContext Result.failure(Exception("Health service request failed."))
+                }
+                val json = JSONObject(body)
+                if (json.optString("status") != "SUCCESS") {
+                    return@withContext Result.failure(Exception(json.optString("message", "Health service request failed.")))
+                }
+                Result.success(json)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Health action failed: " + action, e)
+            Result.failure(e)
+        }
+    }
+
 }
 
