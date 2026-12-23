@@ -28,6 +28,7 @@ fun HealthLifestyleScreen(viewModel: QuantumViewModel, memberId: String, languag
     val entries by viewModel.healthEntries.collectAsStateWithLifecycle()
     val message by viewModel.healthMessage.collectAsStateWithLifecycle()
     val aiAdvice by viewModel.healthAiAdvice.collectAsStateWithLifecycle()
+    val aiReports by viewModel.healthAiReports.collectAsStateWithLifecycle()
     val aiLoading by viewModel.healthAiLoading.collectAsStateWithLifecycle()
     var aiConsent by remember { mutableStateOf(false) }
     var aiPeriod by remember { mutableStateOf("Daily") }
@@ -107,6 +108,14 @@ fun HealthLifestyleScreen(viewModel: QuantumViewModel, memberId: String, languag
                     }
                     Text("यह सामान्य वेलनेस मार्गदर्शन है, डॉक्टर की सलाह या निदान नहीं।", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Quick tip: " + advice, style = MaterialTheme.typography.bodySmall)
+                    if (aiReports.isNotEmpty()) {
+                        HorizontalDivider()
+                        Text("Google Sheet में सेव पुरानी रिपोर्ट", fontWeight = FontWeight.Bold)
+                        aiReports.take(3).forEach { report ->
+                            Text(report.periodType + " • " + report.periodStart + " से " + report.periodEnd, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            Text(report.advice, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
             }
         }
