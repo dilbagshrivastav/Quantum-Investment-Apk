@@ -27,6 +27,10 @@ fun HealthLifestyleScreen(viewModel: QuantumViewModel, memberId: String, languag
     val profile by viewModel.healthProfile.collectAsStateWithLifecycle()
     val entries by viewModel.healthEntries.collectAsStateWithLifecycle()
     val message by viewModel.healthMessage.collectAsStateWithLifecycle()
+    val aiAdvice by viewModel.healthAiAdvice.collectAsStateWithLifecycle()
+    val aiLoading by viewModel.healthAiLoading.collectAsStateWithLifecycle()
+    var aiConsent by remember { mutableStateOf(false) }
+    var aiPeriod by remember { mutableStateOf("Daily") }
     var age by remember(profile) { mutableStateOf(profile.age.toString()) }
     var height by remember(profile) { mutableStateOf(profile.heightCm.toString()) }
     var weight by remember(profile) { mutableStateOf(profile.weightKg.toString()) }
@@ -75,14 +79,34 @@ fun HealthLifestyleScreen(viewModel: QuantumViewModel, memberId: String, languag
         }
         item {
             Card(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(8.dp))
-                        Text("Trainer की आज की सलाह", fontWeight = FontWeight.Bold)
+                        Text("AI Personal Trainer", fontWeight = FontWeight.Bold)
                     }
-                    Text(advice)
-                    Text("यह शुरुआती नियम-आधारित सुझाव है, चिकित्सा सलाह नहीं।", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("आपकी प्रोफाइल और चुनी अवधि के रिकॉर्ड से Gemini व्यक्तिगत सुझाव बनाएगा।")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Daily","Weekly","Monthly").forEach { period ->
+                            FilterChip(selected = aiPeriod == period, onClick = { aiPeriod = period }, label = { Text(period) })
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = aiConsent, onCheckedChange = { aiConsent = it })
+                        Text("मैं सहमत हूँ कि मेरी Health Profile और चुनी अवधि की एंट्री Google Gemini को सलाह बनाने के लिए भेजी जाए।", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Button(onClick = { viewModel.generateHealthAiAdvice(aiPeriod) }, enabled = aiConsent && !aiLoading, modifier = Modifier.fillMaxWidth()) {
+                        if (aiLoading) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Default.AutoAwesome, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (aiLoading) "सलाह तैयार हो रही है..." else "AI सलाह / रिपोर्ट बनाएँ")
+                    }
+                    if (aiAdvice.isNotBlank()) {
+                        HorizontalDivider()
+                        Text(aiAdvice, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Text("यह सामान्य वेलनेस मार्गदर्शन है, डॉक्टर की सलाह या निदान नहीं।", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Quick tip: " + advice, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
