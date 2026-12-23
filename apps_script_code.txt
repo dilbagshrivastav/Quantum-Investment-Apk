@@ -686,6 +686,8 @@ function authenticateMember(request) {
   var memberTradingCommissions = (sharedData.tradingCommissions || []).filter(function(item) {
     return normalizeDownlineId(item.referrerMemberId) === normalizeDownlineId(matched.memberId);
   });
+  ensureHealthSheets_(ss);
+  ss.getSheetByName("Health_Usage").appendRow(["USE_"+Utilities.getUuid(),matched.memberId,"APP_LOGIN",new Date()]);
   var memberSessionToken = Utilities.getUuid() + Utilities.getUuid();
   PropertiesService.getScriptProperties().setProperty("QI_MEMBER_SESSION_" + memberSessionToken, JSON.stringify({memberId:matched.memberId, expiresAt:Date.now()+30*24*60*60*1000}));
   return jsonResponse({
