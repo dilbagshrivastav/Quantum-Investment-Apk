@@ -1,6 +1,9 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
+import com.google.firebase.Firebase
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.GenerativeBackend
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -145,6 +148,10 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     private val _healthEntries = MutableStateFlow<List<HealthEntry>>(emptyList())
     val healthEntries: StateFlow<List<HealthEntry>> = _healthEntries.asStateFlow()
     private val _healthMessage = MutableStateFlow("")
+    private val _healthAiAdvice = MutableStateFlow("")
+    val healthAiAdvice: StateFlow<String> = _healthAiAdvice.asStateFlow()
+    private val _healthAiLoading = MutableStateFlow(false)
+    val healthAiLoading: StateFlow<Boolean> = _healthAiLoading.asStateFlow()
     val healthMessage: StateFlow<String> = _healthMessage.asStateFlow()
     private val _healthAdminOverview = MutableStateFlow(HealthAdminOverview())
     val healthAdminOverview: StateFlow<HealthAdminOverview> = _healthAdminOverview.asStateFlow()
@@ -2176,6 +2183,56 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 _healthAdminMemberEntries.value = parseHealthEntries(j.optJSONArray("entries"))
             }
             if (result.isFailure) _healthMessage.value = result.exceptionOrNull()?.message ?: "Member Health report failed."
+        }
+    }
+
+
+    fun generateHealthAiAdvice(periodType: String) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val token = app.getSharedPreferences("member_prefs", android.content.Context.MODE_PRIVATE).getString("member_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            if (token.isBlank() || url.isBlank()) { _healthMessage.value = "Please sign in again before using AI Trainer."; return@launch }
+            _healthAiLoading.value = true
+            _healthAiAdvice.value = ""
+            try {
+                val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                val calendar = java.util.Calendar.getInstance()
+                val days = when (periodType) { "Daily" -> 0; "Weekly" -> 7; else -> 30 }
+                calendar.add(java.util.Calendar.DAY_OF_YEAR, -days)
+                val cutoff = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(calendar.time)
+                val selected = _healthEntries.value.filter { it.entryDate >= cutoff && it.entryDate <= today }.take(120)
+                val entriesText = selected.joinToString("\n") {
+                    it.entryDate + " | " + it.category + " | " + it.activity + " | " + it.value + " " + it.unit + " | " + it.durationMinutes + " min | " + it.details
+                }.ifBlank { "No entries recorded for this period." }
+                val p = _healthProfile.value
+                val prompt = "You are a careful, supportive general wellness and lifestyle coach.\n" +
+                    "Create a " + periodType + " progress review using only the supplied data.\n" +
+                    "Profile: age " + p.age + "; height " + p.heightCm + " cm; current weight " + p.weightKg +
+                    " kg; target weight " + p.targetWeightKg + " kg; goal " + p.fitnessGoal + "; activity level " + p.activityLevel + ".\n" +
+                    "Recorded activity:\n" + entriesText + "\n" +
+                    "Reply in simple Hindi. Include: (1) what went well, (2) 2-3 practical next steps, (3) one encouraging line.\n" +
+                    "Never diagnose, prescribe medicine, set rigid water/exercise targets, or invent missing records.\n" +
+                    "If data is insufficient, say so. Remind the user this is general information, not medical advice."
+                val model = Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel("gemini-4-hydrogen")
+                val response = model.generateContent(prompt)
+                val answer = response.text.orEmpty().trim()
+                if (answer.isBlank()) throw IllegalStateException("AI Trainer returned an empty response.")
+                _healthAiAdvice.value = answer
+                val report = org.json.JSONObject().put("report", org.json.JSONObject().apply {
+                    put("periodType", periodType)
+                    put("periodStart", cutoff)
+                    put("periodEnd", today)
+                    put("summary", "Personalized " + periodType + " Health & Lifestyle review")
+                    put("advice", answer)
+                })
+                val saved = syncManager.memberHealthAction(url, token, "HEALTH_SAVE_AI_REPORT", report)
+                _healthMessage.value = if (saved.isSuccess) "AI report generated and saved to Google Sheet." else "AI report generated; Sheet save failed: " + (saved.exceptionOrNull()?.message ?: "Unknown error")
+            } catch (e: Exception) {
+                _healthMessage.value = "AI Trainer is unavailable. Enable Firebase AI Logic for this Firebase project and try again. " + (e.localizedMessage ?: "")
+            } finally {
+                _healthAiLoading.value = false
+            }
         }
     }
 
