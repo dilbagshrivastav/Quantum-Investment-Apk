@@ -1034,7 +1034,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
             "Automatic demo records are disabled. No hard-coded member IDs will be deleted.")
     }
 
-    fun getAppsScriptCode(): String = GoogleSheetsSyncManager.SAMPLE_APPS_SCRIPT_CODE
+    fun getAppsScriptCode(): String = getApplication<Application>().assets.open("apps_script_code.txt").bufferedReader().use { it.readText() }
 
     fun deletePlan(planId: Long, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
         viewModelScope.launch {
