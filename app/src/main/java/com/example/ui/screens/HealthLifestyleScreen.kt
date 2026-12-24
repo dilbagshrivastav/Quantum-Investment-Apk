@@ -72,7 +72,7 @@ fun HealthLifestyleScreen(viewModel: QuantumViewModel, memberId: String, languag
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Card(shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), modifier = Modifier.fillMaxWidth()) {
+            Card(shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), modifier = Modifier.fillMaxWidth().quantumSurfaceModifier()) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("MY HEALTH & LIFESTYLE", style = MaterialTheme.typography.labelLarge)
                     Text("अपनी सेहत, अपनी प्रगति", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
@@ -106,7 +106,7 @@ fun HealthLifestyleScreen(viewModel: QuantumViewModel, memberId: String, languag
                         Text("मेरी हेल्थ रिपोर्ट", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
                     }
                     Text("यह रिपोर्ट Google Sheet से मिली आपकी वास्तविक एंट्री के आधार पर तैयार है। इसमें AI का उपयोग नहीं होता।", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button(onClick = { reportLauncher.launch("Quantum_Health_Report_${today}.pdf") }, modifier = Modifier.fillMaxWidth(), enabled = entries.isNotEmpty()) {
+                    Button(onClick = { reportLauncher.launch("Quantum_Health_Report_${today}.pdf") }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.PictureAsPdf, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("PDF हेल्थ रिपोर्ट बनाएं / डाउनलोड करें")
                     }
                     Text("पिछले 7 दिन", fontWeight = FontWeight.Bold)
@@ -234,6 +234,7 @@ private fun writeHealthReportPdf(context: Context, uri: Uri, memberId: String, p
         "",
         "DATE-WISE HEALTH RECORDS"
     )
+    if (entries.isEmpty()) lines.add("No health records have been entered yet.")
     entries.sortedByDescending { it.entryDate }.forEach {
         lines.add("${it.entryDate} | ${it.category} | ${it.activity} | ${it.value} ${it.unit} | ${it.durationMinutes} min")
         if (it.details.isNotBlank()) lines.add("   Note: ${it.details}")
@@ -300,7 +301,7 @@ fun AdminHealthScreen(viewModel: QuantumViewModel, members: List<MemberEntity>, 
             }
         }
         items(members, key={it.memberId}) { member ->
-            Card(modifier=Modifier.fillMaxWidth().clickable { selectedId=member.memberId; viewModel.loadHealthAdminMemberReport(member.memberId) }, shape=MaterialTheme.shapes.medium) {
+            Card(modifier=Modifier.fillMaxWidth().quantumSurfaceModifier().clickable { selectedId=member.memberId; viewModel.loadHealthAdminMemberReport(member.memberId) }, shape=MaterialTheme.shapes.medium) {
                 Row(Modifier.padding(14.dp), verticalAlignment=Alignment.CenterVertically) {
                     Icon(Icons.Default.AccountCircle, null); Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) { Text(member.name, fontWeight=FontWeight.Bold); Text(member.memberId, style=MaterialTheme.typography.labelSmall) }
@@ -312,8 +313,7 @@ fun AdminHealthScreen(viewModel: QuantumViewModel, members: List<MemberEntity>, 
             item {
                 Text("Report: " + selectedId, style=MaterialTheme.typography.titleMedium, fontWeight=FontWeight.Bold)
                 Text("Profile: " + (reportProfile?.age ?: 0) + " yrs • " + (reportProfile?.weightKg ?: 0.0) + " kg • " + (reportProfile?.fitnessGoal ?: ""))
-                Text("Total entries: " + reportEntries.size, color=MaterialTheme.colorScheme.primary, fontWeight=FontWeight.Bold)
-                Text("कुल रिकॉर्ड: " + reportEntries.size, color=MaterialTheme.colorScheme.primary, fontWeight=FontWeight.Bold)
+                Text("कुल हेल्थ रिकॉर्ड: " + reportEntries.size, color=MaterialTheme.colorScheme.primary, fontWeight=FontWeight.Bold)
                 Text(
                     "Exercise/Yoga: " + reportEntries.count { it.category == "EXERCISE" || it.category == "YOGA" } +
                         " • Water: " + reportEntries.count { it.category == "WATER" } +
