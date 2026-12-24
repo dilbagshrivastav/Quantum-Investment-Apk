@@ -1361,6 +1361,7 @@ fun UserDashboardScreen(
             )
         }
     }
+    }
 }
 
 @Composable
@@ -1464,8 +1465,6 @@ private fun CommissionTierTile(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                 )
             }
-        }
-    }
         }
     }
 }
