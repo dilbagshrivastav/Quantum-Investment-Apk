@@ -27,11 +27,6 @@ fun HealthLifestyleScreen(viewModel: QuantumViewModel, memberId: String, languag
     val profile by viewModel.healthProfile.collectAsStateWithLifecycle()
     val entries by viewModel.healthEntries.collectAsStateWithLifecycle()
     val message by viewModel.healthMessage.collectAsStateWithLifecycle()
-    val aiAdvice by viewModel.healthAiAdvice.collectAsStateWithLifecycle()
-    val aiReports by viewModel.healthAiReports.collectAsStateWithLifecycle()
-    val aiLoading by viewModel.healthAiLoading.collectAsStateWithLifecycle()
-    var aiConsent by remember { mutableStateOf(false) }
-    var aiPeriod by remember { mutableStateOf("Daily") }
     var age by remember(profile) { mutableStateOf(profile.age.toString()) }
     var height by remember(profile) { mutableStateOf(profile.heightCm.toString()) }
     var weight by remember(profile) { mutableStateOf(profile.weightKg.toString()) }
@@ -79,41 +74,46 @@ fun HealthLifestyleScreen(viewModel: QuantumViewModel, memberId: String, languag
             }
         }
         item {
+            val todayDate = java.time.LocalDate.parse(today)
+            val weekStart = todayDate.minusDays(6).toString()
+            val monthStart = todayDate.withDayOfMonth(1).toString()
+            val weekEntries = entries.filter { it.entryDate >= weekStart && it.entryDate <= today }
+            val monthEntries = entries.filter { it.entryDate >= monthStart && it.entryDate <= today }
+            val weekExercise = weekEntries.filter { it.category == "EXERCISE" || it.category == "YOGA" }.sumOf { it.durationMinutes }
+            val weekWater = weekEntries.filter { it.category == "WATER" }.sumOf { it.value }
+            val weekSleep = weekEntries.filter { it.category == "SLEEP" }.sumOf { it.value }
+            val monthExercise = monthEntries.filter { it.category == "EXERCISE" || it.category == "YOGA" }.sumOf { it.durationMinutes }
+            val monthWater = monthEntries.filter { it.category == "WATER" }.sumOf { it.value }
             Card(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Default.Assessment, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(8.dp))
-                        Text("AI Personal Trainer", fontWeight = FontWeight.Bold)
+                        Text("मेरी हेल्थ रिपोर्ट", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
                     }
-                    Text("आपकी प्रोफाइल और चुनी अवधि के रिकॉर्ड से Gemini व्यक्तिगत सुझाव बनाएगा।")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Daily","Weekly","Monthly").forEach { period ->
-                            FilterChip(selected = aiPeriod == period, onClick = { aiPeriod = period }, label = { Text(period) })
-                        }
+                    Text("यह रिपोर्ट Google Sheet से मिली आपकी वास्तविक एंट्री के आधार पर तैयार है। इसमें AI का उपयोग नहीं होता।", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("पिछले 7 दिन", fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HealthMetricCard("एंट्री", weekEntries.size.toString(), Icons.Default.EditNote, Modifier.weight(1f))
+                        HealthMetricCard("एक्सरसाइज", weekExercise.toString() + " min", Icons.Default.FitnessCenter, Modifier.weight(1f))
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = aiConsent, onCheckedChange = { aiConsent = it })
-                        Text("मैं सहमत हूँ कि मेरी Health Profile और चुनी अवधि की एंट्री Google Gemini को सलाह बनाने के लिए भेजी जाए।", style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HealthMetricCard("पानी", String.format(Locale.US, "%.1f L", weekWater), Icons.Default.WaterDrop, Modifier.weight(1f))
+                        HealthMetricCard("नींद", String.format(Locale.US, "%.1f घंटे", weekSleep), Icons.Default.Bedtime, Modifier.weight(1f))
                     }
-                    Button(onClick = { viewModel.generateHealthAiAdvice(aiPeriod) }, enabled = aiConsent && !aiLoading, modifier = Modifier.fillMaxWidth()) {
-                        if (aiLoading) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else Icon(Icons.Default.AutoAwesome, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (aiLoading) "सलाह तैयार हो रही है..." else "AI सलाह / रिपोर्ट बनाएँ")
-                    }
-                    if (aiAdvice.isNotBlank()) {
-                        HorizontalDivider()
-                        Text(aiAdvice, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Text("यह सामान्य वेलनेस मार्गदर्शन है, डॉक्टर की सलाह या निदान नहीं।", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Quick tip: " + advice, style = MaterialTheme.typography.bodySmall)
-                    if (aiReports.isNotEmpty()) {
-                        HorizontalDivider()
-                        Text("Google Sheet में सेव पुरानी रिपोर्ट", fontWeight = FontWeight.Bold)
-                        aiReports.take(3).forEach { report ->
-                            Text(report.periodType + " • " + report.periodStart + " से " + report.periodEnd, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                            Text(report.advice, style = MaterialTheme.typography.bodySmall)
+                    HorizontalDivider()
+                    Text("इस महीने की प्रगति", fontWeight = FontWeight.Bold)
+                    Text("कुल एंट्री: " + monthEntries.size + " • एक्सरसाइज: " + monthExercise + " मिनट • पानी: " + String.format(Locale.US, "%.1f", monthWater) + " लीटर", style = MaterialTheme.typography.bodyMedium)
+                    if (monthEntries.isEmpty()) {
+                        Text("इस महीने अभी कोई हेल्थ रिकॉर्ड उपलब्ध नहीं है।", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Text("तारीख के अनुसार रिकॉर्ड", fontWeight = FontWeight.SemiBold)
+                        monthEntries.groupBy { it.entryDate }.toSortedMap(compareByDescending { it }).forEach { (date, dayEntries) ->
+                            ListItem(
+                                headlineContent = { Text(date, fontWeight = FontWeight.SemiBold) },
+                                supportingContent = { Text(dayEntries.joinToString(" • ") { it.category + ": " + it.activity }) },
+                                trailingContent = { Text(dayEntries.size.toString() + " रिकॉर्ड", color = MaterialTheme.colorScheme.primary) }
+                            )
                         }
                     }
                 }
