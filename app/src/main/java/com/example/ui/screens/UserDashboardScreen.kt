@@ -36,7 +36,6 @@ import com.example.ui.viewmodel.WinnerModel
 import com.example.util.ReminderNotificationHelper
 
 @Composable
-@OptIn(ExperimentalMaterial3Api::class)
 fun UserDashboardScreen(
     onNavigateToPortfolio: () -> Unit = {},
     user: MemberEntity,
@@ -106,12 +105,7 @@ fun UserDashboardScreen(
     val remainingMonths = (planDurationMonths - paidCount).coerceAtLeast(0)
     val remainingAmount = (remainingMonths * planMonthlyAmount).toInt()
 
-    PullToRefreshBox(
-        isRefreshing = isSyncing,
-        onRefresh = { onRefreshSheetData?.invoke() },
-        modifier = Modifier.fillMaxSize()
-    ) {
-        Column(
+    Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
@@ -1360,7 +1354,6 @@ fun UserDashboardScreen(
                 }
             )
         }
-    }
     }
 }
 
