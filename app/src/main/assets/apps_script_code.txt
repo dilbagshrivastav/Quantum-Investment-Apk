@@ -693,7 +693,11 @@ function authenticateMember(request) {
   return jsonResponse({
     status:"SUCCESS",
     authenticated:true,
+    // Keep the canonical key and legacy aliases so older/newer Android clients
+    // can consume the same server-issued session without weakening authentication.
     memberSessionToken:memberSessionToken,
+    member_session_token:memberSessionToken,
+    memberToken:memberSessionToken,
     members:[matched],
     plans:plans,
     payments:payments,
