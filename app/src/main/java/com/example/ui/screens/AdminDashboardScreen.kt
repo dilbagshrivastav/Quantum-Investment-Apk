@@ -207,9 +207,14 @@ fun AdminDashboardScreen(
         )
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
+    PullToRefreshBox(
+        isRefreshing = isSyncing,
+        onRefresh = onFetchGoogleSheets,
+        modifier = Modifier.fillMaxSize()
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -869,6 +874,8 @@ fun AdminDashboardScreen(
                 }
             }
         }
+    }
+
     }
 
     if (showDeclareWinnerDialog) {
