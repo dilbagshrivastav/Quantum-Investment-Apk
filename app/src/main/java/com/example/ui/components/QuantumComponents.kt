@@ -319,14 +319,24 @@ fun StatCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null
 ) {
+    val designStyle = LocalQuantumDesignStyle.current
+    val cardShape = when (designStyle) {
+        "Glassmorphism" -> RoundedCornerShape(26.dp)
+        "Liquid Clay" -> RoundedCornerShape(34.dp)
+        "Neumorphism" -> RoundedCornerShape(20.dp)
+        "Claymorphism" -> RoundedCornerShape(30.dp)
+        "Maximalism" -> RoundedCornerShape(10.dp)
+        "Spatial UI" -> RoundedCornerShape(32.dp)
+        else -> RoundedCornerShape(22.dp)
+    }
+    val cardModifier = modifier.heightIn(min = 94.dp).quantumSurfaceModifier()
+        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     Card(
-        modifier = modifier
-            .heightIn(min = 94.dp)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        modifier = cardModifier,
+        colors = CardDefaults.cardColors(containerColor = if (designStyle == "Glassmorphism") MaterialTheme.colorScheme.surface.copy(alpha = 0.82f) else MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = when (designStyle) { "Neumorphism" -> 0.dp; "Claymorphism" -> 8.dp; "Maximalism" -> 4.dp; else -> 2.dp }),
+        shape = cardShape,
+        border = BorderStroke(if (designStyle == "Maximalism") 2.dp else 1.dp, if (designStyle == "Maximalism") MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
