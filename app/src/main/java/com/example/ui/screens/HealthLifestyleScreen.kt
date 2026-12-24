@@ -52,7 +52,7 @@ fun HealthLifestyleScreen(viewModel: QuantumViewModel, memberId: String, languag
     val today = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
     val context = LocalContext.current
     val reportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
-        if (uri != null) writeHealthReportPdf(context, uri, memberId, profile, entries)
+        if (uri != null) writeHealthReportPdf(context, uri, memberId, profile, entries, advice)
     }
     LaunchedEffect(memberId) { viewModel.loadMemberHealth(memberId) }
     val todayEntries = entries.filter { it.entryDate == today }
@@ -119,6 +119,8 @@ fun HealthLifestyleScreen(viewModel: QuantumViewModel, memberId: String, languag
                         HealthMetricCard("नींद", String.format(Locale.US, "%.1f घंटे", weekSleep), Icons.Default.Bedtime, Modifier.weight(1f))
                     }
                     HorizontalDivider()
+                    Text("आज की प्रगति पर सुझाव", fontWeight = FontWeight.Bold)
+                    Text(advice, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("इस महीने की प्रगति", fontWeight = FontWeight.Bold)
                     Text("कुल एंट्री: " + monthEntries.size + " • एक्सरसाइज: " + monthExercise + " मिनट • पानी: " + String.format(Locale.US, "%.1f", monthWater) + " लीटर", style = MaterialTheme.typography.bodyMedium)
                     if (monthEntries.isEmpty()) {
@@ -211,7 +213,7 @@ fun HealthLifestyleScreen(viewModel: QuantumViewModel, memberId: String, languag
     }
 }
 
-private fun writeHealthReportPdf(context: Context, uri: Uri, memberId: String, profile: HealthProfile, entries: List<HealthEntry>) {
+private fun writeHealthReportPdf(context: Context, uri: Uri, memberId: String, profile: HealthProfile, entries: List<HealthEntry>, advice: String) {
     val document = PdfDocument()
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 11f }
     val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(18, 55, 91); textSize = 19f; typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD) }
@@ -231,6 +233,9 @@ private fun writeHealthReportPdf(context: Context, uri: Uri, memberId: String, p
         "Exercise / Yoga duration: $exercise minutes",
         "Water recorded: ${"%.1f".format(Locale.US, water)} litres",
         "Sleep recorded: ${"%.1f".format(Locale.US, sleep)} hours",
+        "",
+        "PROGRESS NOTE",
+        advice,
         "",
         "DATE-WISE HEALTH RECORDS"
     )
