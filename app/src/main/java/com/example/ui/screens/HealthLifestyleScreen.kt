@@ -51,9 +51,6 @@ fun HealthLifestyleScreen(viewModel: QuantumViewModel, memberId: String, languag
     var details by remember { mutableStateOf("") }
     val today = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
     val context = LocalContext.current
-    val reportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
-        if (uri != null) writeHealthReportPdf(context, uri, memberId, profile, entries, advice)
-    }
     LaunchedEffect(memberId) { viewModel.loadMemberHealth(memberId) }
     val todayEntries = entries.filter { it.entryDate == today }
     val water = todayEntries.filter { it.category == "WATER" }.sumOf { it.value }
@@ -65,6 +62,9 @@ fun HealthLifestyleScreen(viewModel: QuantumViewModel, memberId: String, languag
         water < 2 -> "आज पानी की दर्ज मात्रा कम है। अपनी जरूरत और स्वास्थ्य स्थिति के अनुसार पानी लें।"
         pages < 5 -> "आज 10 मिनट पढ़ने का लक्ष्य रखें और पेज दर्ज करें।"
         else -> "अच्छी प्रगति! नियमितता बनाए रखें और आराम के लिए भी समय निकालें।"
+    }
+    val reportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        if (uri != null) writeHealthReportPdf(context, uri, memberId, profile, entries, advice)
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
