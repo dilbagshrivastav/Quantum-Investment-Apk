@@ -30,11 +30,11 @@ fun Modifier.quantumSurfaceModifier(): Modifier {
     val style = LocalQuantumDesignStyle.current
     val dark = androidx.compose.foundation.isSystemInDarkTheme()
     return when (style) {
-        "Glassmorphism" -> this.shadow(12.dp, RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp)).border(1.dp, Color.White.copy(alpha = if (dark) 0.24f else 0.72f), RoundedCornerShape(26.dp))
-        "Liquid Clay" -> this.shadow(10.dp, RoundedCornerShape(34.dp)).clip(RoundedCornerShape(34.dp)).background(Brush.linearGradient(listOf(Color(0xFFB8A8FF).copy(alpha=.16f), Color(0xFF8DD8E8).copy(alpha=.12f))))
+        "Glassmorphism" -> this.shadow(16.dp, RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(Color.White.copy(alpha = if (dark) .13f else .72f), Color(0xFF78B9FF).copy(alpha = .10f)))).border(1.dp, Color.White.copy(alpha = if (dark) 0.28f else 0.85f), RoundedCornerShape(26.dp))
+        "Liquid Clay" -> this.shadow(14.dp, RoundedCornerShape(34.dp)).clip(RoundedCornerShape(34.dp)).background(Brush.linearGradient(listOf(Color(0xFFB8A8FF).copy(alpha=.30f), Color(0xFF8DD8E8).copy(alpha=.24f), Color(0xFFFFB9D4).copy(alpha=.18f))))
         "Neumorphism" -> this.shadow(7.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).border(1.dp, if (dark) Color.White.copy(alpha=.05f) else Color.White.copy(alpha=.8f), RoundedCornerShape(20.dp))
-        "Claymorphism" -> this.shadow(13.dp, RoundedCornerShape(30.dp)).clip(RoundedCornerShape(30.dp)).border(1.dp, Color.White.copy(alpha=.6f), RoundedCornerShape(30.dp))
-        "Maximalism" -> this.shadow(5.dp, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).border(2.dp, Color(0xFFE65A45), RoundedCornerShape(10.dp))
+        "Claymorphism" -> this.shadow(18.dp, RoundedCornerShape(30.dp)).clip(RoundedCornerShape(30.dp)).background(Brush.linearGradient(listOf(Color.White.copy(alpha=.55f), Color(0xFFFFD9B4).copy(alpha=.20f)))).border(1.dp, Color.White.copy(alpha=.85f), RoundedCornerShape(30.dp))
+        "Maximalism" -> this.shadow(9.dp, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).background(Brush.linearGradient(listOf(Color(0xFFFF6B6B).copy(alpha=.16f), Color(0xFF9B5DE5).copy(alpha=.15f), Color(0xFF00BBF9).copy(alpha=.13f)))).border(2.dp, Color(0xFFE65A45), RoundedCornerShape(10.dp))
         "Spatial UI" -> this.shadow(16.dp, RoundedCornerShape(32.dp)).clip(RoundedCornerShape(32.dp)).border(1.dp, Color.White.copy(alpha=.35f), RoundedCornerShape(32.dp))
         else -> this.clip(RoundedCornerShape(24.dp))
     }
