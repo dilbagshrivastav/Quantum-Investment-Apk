@@ -59,13 +59,23 @@ fun QuantumTheme(
     }
     val radius = when (designStyle) {
         "Glassmorphism" -> 28.dp
-        "Liquid Clay" -> 32.dp
-        "Neumorphism" -> 18.dp
-        "Claymorphism" -> 26.dp
-        "Maximalism" -> 12.dp
+        "Liquid Clay" -> 34.dp
+        "Neumorphism" -> 20.dp
+        "Claymorphism" -> 30.dp
+        "Maximalism" -> 10.dp
         "Bento Grid" -> 24.dp
-        "Spatial UI" -> 30.dp
+        "Spatial UI" -> 32.dp
         else -> 20.dp
+    }
+    val styledScheme = when (designStyle) {
+        "Glassmorphism" -> colorScheme.copy(background = if (darkTheme) Color(0xFF101827) else Color(0xFFE8F0FA), surface = if (darkTheme) Color(0xCC26364B) else Color(0xCCFFFFFF), surfaceVariant = if (darkTheme) Color(0x88465A73) else Color(0xBBDCE7F5))
+        "Liquid Clay" -> colorScheme.copy(background = if (darkTheme) Color(0xFF17152A) else Color(0xFFF0EDFF), surface = if (darkTheme) Color(0xFF302B4A) else Color(0xFFFFFBFF), surfaceVariant = if (darkTheme) Color(0xFF40385D) else Color(0xFFE2DCFF))
+        "Neumorphism" -> colorScheme.copy(background = if (darkTheme) Color(0xFF202633) else Color(0xFFE7EBF2), surface = if (darkTheme) Color(0xFF252D3B) else Color(0xFFE7EBF2), surfaceVariant = if (darkTheme) Color(0xFF303A4B) else Color(0xFFDCE2EB))
+        "Claymorphism" -> colorScheme.copy(background = if (darkTheme) Color(0xFF182431) else Color(0xFFEAF4F6), surface = if (darkTheme) Color(0xFF294052) else Color(0xFFF8FFFF), surfaceVariant = if (darkTheme) Color(0xFF36566B) else Color(0xFFD7EBF0))
+        "Maximalism" -> colorScheme.copy(primary = if (darkTheme) Color(0xFFFFB84D) else Color(0xFF7C2D12), secondary = if (darkTheme) Color(0xFFFF5D8F) else Color(0xFFB4235A), background = if (darkTheme) Color(0xFF201326) else Color(0xFFFFF1E8), surface = if (darkTheme) Color(0xFF35203E) else Color(0xFFFFFBF6))
+        "Bento Grid" -> colorScheme.copy(background = if (darkTheme) Color(0xFF111827) else Color(0xFFF3F6FB), surface = if (darkTheme) Color(0xFF1F2937) else Color(0xFFFFFFFF), surfaceVariant = if (darkTheme) Color(0xFF334155) else Color(0xFFE5ECF5))
+        "Spatial UI" -> colorScheme.copy(background = if (darkTheme) Color(0xFF0D1B2A) else Color(0xFFEAF2F8), surface = if (darkTheme) Color(0xFF1B3448) else Color(0xFFF8FCFF), surfaceVariant = if (darkTheme) Color(0xFF294A62) else Color(0xFFD8E8F2))
+        else -> colorScheme
     }
     val appShapes = Shapes(
         extraSmall = RoundedCornerShape((radius.value * 0.45f).dp),
@@ -74,5 +84,5 @@ fun QuantumTheme(
         large = RoundedCornerShape((radius.value * 1.15f).dp),
         extraLarge = RoundedCornerShape((radius.value * 1.35f).dp)
     )
-    MaterialTheme(colorScheme = colorScheme, typography = Typography, shapes = appShapes, content = content)
+    MaterialTheme(colorScheme = styledScheme, typography = Typography, shapes = appShapes, content = content)
 }
