@@ -91,9 +91,9 @@ data class AnnouncementModel(
 
 
 data class HealthProfile(
-    val age: Int = 30, val heightCm: Double = 165.0, val weightKg: Double = 60.0,
-    val targetWeightKg: Double = 60.0, val fitnessGoal: String = "General Fitness",
-    val activityLevel: String = "Moderate"
+    val age: Int = 0, val heightCm: Double = 0.0, val weightKg: Double = 0.0,
+    val targetWeightKg: Double = 0.0, val fitnessGoal: String = "",
+    val activityLevel: String = ""
 )
 data class HealthEntry(
     val recordId: String, val entryDate: String, val category: String, val activity: String,
@@ -2194,7 +2194,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     private fun parseHealthProfile(j: org.json.JSONObject?): HealthProfile {
         if (j == null) return HealthProfile()
-        return HealthProfile(j.optInt("age",30),j.optDouble("heightCm",165.0),j.optDouble("weightKg",60.0),j.optDouble("targetWeightKg",60.0),j.optString("fitnessGoal","General Fitness"),j.optString("activityLevel","Moderate"))
+        return HealthProfile(j.optInt("age",0),j.optDouble("heightCm",0.0),j.optDouble("weightKg",0.0),j.optDouble("targetWeightKg",0.0),j.optString("fitnessGoal",""),j.optString("activityLevel",""))
     }
 
     private fun parseHealthEntries(array: org.json.JSONArray?): List<HealthEntry> {
