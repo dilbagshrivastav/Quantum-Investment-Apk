@@ -1,5 +1,13 @@
 package com.example.ui.screens
 
+import android.content.Context
+import android.graphics.Paint
+import android.graphics.pdf.PdfDocument
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,6 +26,8 @@ import com.example.data.db.MemberEntity
 import com.example.ui.viewmodel.HealthEntry
 import com.example.ui.viewmodel.HealthProfile
 import com.example.ui.viewmodel.QuantumViewModel
+import com.example.ui.theme.LocalQuantumDesignStyle
+import com.example.ui.theme.quantumSurfaceModifier
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -40,6 +50,10 @@ fun HealthLifestyleScreen(viewModel: QuantumViewModel, memberId: String, languag
     var duration by remember { mutableStateOf("5") }
     var details by remember { mutableStateOf("") }
     val today = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
+    val context = LocalContext.current
+    val reportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        if (uri != null) writeHealthReportPdf(context, uri, memberId, profile, entries)
+    }
     LaunchedEffect(memberId) { viewModel.loadMemberHealth(memberId) }
     val todayEntries = entries.filter { it.entryDate == today }
     val water = todayEntries.filter { it.category == "WATER" }.sumOf { it.value }
@@ -58,7 +72,7 @@ fun HealthLifestyleScreen(viewModel: QuantumViewModel, memberId: String, languag
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Card(shape = RoundedCornerShape(26.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), modifier = Modifier.fillMaxWidth()) {
+            Card(shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("MY HEALTH & LIFESTYLE", style = MaterialTheme.typography.labelLarge)
                     Text("अपनी सेहत, अपनी प्रगति", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
@@ -84,7 +98,7 @@ fun HealthLifestyleScreen(viewModel: QuantumViewModel, memberId: String, languag
             val weekSleep = weekEntries.filter { it.category == "SLEEP" }.sumOf { it.value }
             val monthExercise = monthEntries.filter { it.category == "EXERCISE" || it.category == "YOGA" }.sumOf { it.durationMinutes }
             val monthWater = monthEntries.filter { it.category == "WATER" }.sumOf { it.value }
-            Card(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+            Card(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Assessment, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -92,6 +106,9 @@ fun HealthLifestyleScreen(viewModel: QuantumViewModel, memberId: String, languag
                         Text("मेरी हेल्थ रिपोर्ट", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
                     }
                     Text("यह रिपोर्ट Google Sheet से मिली आपकी वास्तविक एंट्री के आधार पर तैयार है। इसमें AI का उपयोग नहीं होता।", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(onClick = { reportLauncher.launch("Quantum_Health_Report_${today}.pdf") }, modifier = Modifier.fillMaxWidth(), enabled = entries.isNotEmpty()) {
+                        Icon(Icons.Default.PictureAsPdf, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("PDF हेल्थ रिपोर्ट बनाएं / डाउनलोड करें")
+                    }
                     Text("पिछले 7 दिन", fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         HealthMetricCard("एंट्री", weekEntries.size.toString(), Icons.Default.EditNote, Modifier.weight(1f))
@@ -194,9 +211,57 @@ fun HealthLifestyleScreen(viewModel: QuantumViewModel, memberId: String, languag
     }
 }
 
+private fun writeHealthReportPdf(context: Context, uri: Uri, memberId: String, profile: HealthProfile, entries: List<HealthEntry>) {
+    val document = PdfDocument()
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 11f }
+    val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(18, 55, 91); textSize = 19f; typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD) }
+    val boldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.BLACK; textSize = 12f; typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD) }
+    val today = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
+    val exercise = entries.filter { it.category == "EXERCISE" || it.category == "YOGA" }.sumOf { it.durationMinutes }
+    val water = entries.filter { it.category == "WATER" }.sumOf { it.value }
+    val sleep = entries.filter { it.category == "SLEEP" }.sumOf { it.value }
+    val lines = mutableListOf(
+        "Member ID: $memberId",
+        "Report generated: $today",
+        "Age: ${profile.age} years   Height: ${profile.heightCm} cm   Weight: ${profile.weightKg} kg",
+        "Target weight: ${profile.targetWeightKg} kg   Goal: ${profile.fitnessGoal}",
+        "",
+        "SUMMARY",
+        "Total records: ${entries.size}",
+        "Exercise / Yoga duration: $exercise minutes",
+        "Water recorded: ${"%.1f".format(Locale.US, water)} litres",
+        "Sleep recorded: ${"%.1f".format(Locale.US, sleep)} hours",
+        "",
+        "DATE-WISE HEALTH RECORDS"
+    )
+    entries.sortedByDescending { it.entryDate }.forEach {
+        lines.add("${it.entryDate} | ${it.category} | ${it.activity} | ${it.value} ${it.unit} | ${it.durationMinutes} min")
+        if (it.details.isNotBlank()) lines.add("   Note: ${it.details}")
+    }
+    val pageWidth = 595
+    val pageHeight = 842
+    var pageNumber = 1
+    var page = document.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
+    var canvas = page.canvas
+    var y = 52f
+    canvas.drawText("QUANTUM INVESTMENT", 40f, y, titlePaint); y += 28f
+    canvas.drawText("HEALTH & LIFESTYLE REPORT", 40f, y, boldPaint); y += 26f
+    lines.forEachIndexed { index, line ->
+        if (y > 800f) {
+            document.finishPage(page); pageNumber++
+            page = document.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create())
+            canvas = page.canvas; y = 48f
+        }
+        canvas.drawText(line.take(95), 40f, y, if (line == "SUMMARY" || line == "DATE-WISE HEALTH RECORDS") boldPaint else paint)
+        y += if (line.isBlank()) 10f else 19f
+    }
+    document.finishPage(page)
+    try { context.contentResolver.openOutputStream(uri)?.use { document.writeTo(it) } } finally { document.close() }
+}
+
 @Composable
 private fun HealthMetricCard(label: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier) {
-    Card(modifier=modifier, shape=RoundedCornerShape(18.dp), colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)) {
+    Card(modifier=modifier.quantumSurfaceModifier(), shape=MaterialTheme.shapes.large, colors=CardDefaults.cardColors(containerColor=if (LocalQuantumDesignStyle.current == "Glassmorphism") MaterialTheme.colorScheme.secondaryContainer.copy(alpha=0.82f) else MaterialTheme.colorScheme.secondaryContainer), elevation=CardDefaults.cardElevation(defaultElevation=if (LocalQuantumDesignStyle.current == "Neumorphism") 0.dp else 4.dp)) {
         Column(Modifier.padding(10.dp), verticalArrangement=Arrangement.spacedBy(4.dp)) {
             Icon(icon, contentDescription=null, tint=MaterialTheme.colorScheme.onSecondaryContainer)
             Text(value, style=MaterialTheme.typography.titleMedium, fontWeight=FontWeight.ExtraBold)
@@ -235,7 +300,7 @@ fun AdminHealthScreen(viewModel: QuantumViewModel, members: List<MemberEntity>, 
             }
         }
         items(members, key={it.memberId}) { member ->
-            Card(modifier=Modifier.fillMaxWidth().clickable { selectedId=member.memberId; viewModel.loadHealthAdminMemberReport(member.memberId) }, shape=RoundedCornerShape(16.dp)) {
+            Card(modifier=Modifier.fillMaxWidth().clickable { selectedId=member.memberId; viewModel.loadHealthAdminMemberReport(member.memberId) }, shape=MaterialTheme.shapes.medium) {
                 Row(Modifier.padding(14.dp), verticalAlignment=Alignment.CenterVertically) {
                     Icon(Icons.Default.AccountCircle, null); Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) { Text(member.name, fontWeight=FontWeight.Bold); Text(member.memberId, style=MaterialTheme.typography.labelSmall) }
