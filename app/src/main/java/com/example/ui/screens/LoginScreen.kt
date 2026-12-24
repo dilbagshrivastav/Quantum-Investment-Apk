@@ -287,32 +287,6 @@ fun LoginScreen(
     }
 
 
-@Composable
-private fun LoginThemeGallery(currentDesign:String,onSelectDesign:(String)->Unit,isHindi:Boolean) {
-    val choices=listOf(Triple("Glassmorphism","✧",Color(0xFF287BEE)),Triple("Liquid Clay","💧",Color(0xFF12AFC1)),Triple("Neumorphism","◉",Color(0xFF8794AD)),Triple("Claymorphism","▣",Color(0xFFE58A48)),Triple("Maximalism","✹",Color(0xFFB12BDB)),Triple("Bento Grid","▦",Color(0xFF326CE5)),Triple("Spatial UI","◇",Color(0xFF159A87)))
-    Card(Modifier.fillMaxWidth().padding(horizontal=16.dp),shape=RoundedCornerShape(24.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface),elevation=CardDefaults.cardElevation(5.dp)) {
-        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Icon(Icons.Default.Palette,null,tint=MaterialTheme.colorScheme.primary); Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(if(isHindi)"पूरी ऐप की थीम चुनें" else "Choose your app-wide theme",fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.titleMedium)
-                    Text(if(isHindi)"लॉगिन से पहले भी थीम बदलें" else "Change the look before signing in",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Icon(Icons.Default.AutoAwesome,null,tint=Color(0xFFE3A52C))
-            }
-            choices.chunked(2).forEach { row->Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                row.forEach{(name,emoji,accent)->
-                    val selected=currentDesign==name
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(15.dp)).background(Brush.linearGradient(listOf(accent.copy(alpha=.24f),accent.copy(alpha=.07f)))).border(if(selected)2.dp else 1.dp,if(selected)accent else accent.copy(alpha=.4f),RoundedCornerShape(15.dp)).clickable{onSelectDesign(name)}.padding(10.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                        Text(emoji,fontSize=22.sp); Text(name,style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
-                        if(selected) Text(if(isHindi)"✓ चुनी गई" else "✓ Selected",color=accent,fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.labelSmall)
-                    }
-                }
-                if(row.size==1) Spacer(Modifier.weight(1f))
-            }}
-        }
-    }
-}
 
     if (showSheetUrlDialog) {
         AlertDialog(
@@ -342,3 +316,31 @@ private fun LoginThemeGallery(currentDesign:String,onSelectDesign:(String)->Unit
         )
     }
 }
+
+@Composable
+private fun LoginThemeGallery(currentDesign:String,onSelectDesign:(String)->Unit,isHindi:Boolean) {
+    val choices=listOf(Triple("Glassmorphism","✧",Color(0xFF287BEE)),Triple("Liquid Clay","💧",Color(0xFF12AFC1)),Triple("Neumorphism","◉",Color(0xFF8794AD)),Triple("Claymorphism","▣",Color(0xFFE58A48)),Triple("Maximalism","✹",Color(0xFFB12BDB)),Triple("Bento Grid","▦",Color(0xFF326CE5)),Triple("Spatial UI","◇",Color(0xFF159A87)))
+    Card(Modifier.fillMaxWidth().padding(horizontal=16.dp),shape=RoundedCornerShape(24.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface),elevation=CardDefaults.cardElevation(5.dp)) {
+        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Icon(Icons.Default.Palette,null,tint=MaterialTheme.colorScheme.primary); Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if(isHindi)"पूरी ऐप की थीम चुनें" else "Choose your app-wide theme",fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.titleMedium)
+                    Text(if(isHindi)"लॉगिन से पहले भी थीम बदलें" else "Change the look before signing in",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(Icons.Default.AutoAwesome,null,tint=Color(0xFFE3A52C))
+            }
+            choices.chunked(2).forEach { row->Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                row.forEach{(name,emoji,accent)->
+                    val selected=currentDesign==name
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(15.dp)).background(Brush.linearGradient(listOf(accent.copy(alpha=.24f),accent.copy(alpha=.07f)))).border(if(selected)2.dp else 1.dp,if(selected)accent else accent.copy(alpha=.4f),RoundedCornerShape(15.dp)).clickable{onSelectDesign(name)}.padding(10.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                        Text(emoji,fontSize=22.sp); Text(name,style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
+                        if(selected) Text(if(isHindi)"✓ चुनी गई" else "✓ Selected",color=accent,fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.labelSmall)
+                    }
+                }
+                if(row.size==1) Spacer(Modifier.weight(1f))
+            }}
+        }
+    }
+}
+
