@@ -8,6 +8,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -88,55 +90,8 @@ fun HealthLifestyleScreen(viewModel: QuantumViewModel, memberId: String, languag
             }
         }
         item {
-            val todayDate = java.time.LocalDate.parse(today)
-            val weekStart = todayDate.minusDays(6).toString()
-            val monthStart = todayDate.withDayOfMonth(1).toString()
-            val weekEntries = entries.filter { it.entryDate >= weekStart && it.entryDate <= today }
-            val monthEntries = entries.filter { it.entryDate >= monthStart && it.entryDate <= today }
-            val weekExercise = weekEntries.filter { it.category == "EXERCISE" || it.category == "YOGA" }.sumOf { it.durationMinutes }
-            val weekWater = weekEntries.filter { it.category == "WATER" }.sumOf { it.value }
-            val weekSleep = weekEntries.filter { it.category == "SLEEP" }.sumOf { it.value }
-            val monthExercise = monthEntries.filter { it.category == "EXERCISE" || it.category == "YOGA" }.sumOf { it.durationMinutes }
-            val monthWater = monthEntries.filter { it.category == "WATER" }.sumOf { it.value }
-            Card(shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Assessment, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(8.dp))
-                        Text("मेरी हेल्थ रिपोर्ट", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                    }
-                    Text("यह रिपोर्ट Google Sheet से मिली आपकी वास्तविक एंट्री के आधार पर तैयार है। इसमें AI का उपयोग नहीं होता।", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button(onClick = { reportLauncher.launch("Quantum_Health_Report_${today}.pdf") }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.PictureAsPdf, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("PDF हेल्थ रिपोर्ट बनाएं / डाउनलोड करें")
-                    }
-                    Text("पिछले 7 दिन", fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HealthMetricCard("एंट्री", weekEntries.size.toString(), Icons.Default.EditNote, Modifier.weight(1f))
-                        HealthMetricCard("एक्सरसाइज", weekExercise.toString() + " min", Icons.Default.FitnessCenter, Modifier.weight(1f))
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HealthMetricCard("पानी", String.format(Locale.US, "%.1f L", weekWater), Icons.Default.WaterDrop, Modifier.weight(1f))
-                        HealthMetricCard("नींद", String.format(Locale.US, "%.1f घंटे", weekSleep), Icons.Default.Bedtime, Modifier.weight(1f))
-                    }
-                    HorizontalDivider()
-                    Text("आज की प्रगति पर सुझाव", fontWeight = FontWeight.Bold)
-                    Text(advice, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("इस महीने की प्रगति", fontWeight = FontWeight.Bold)
-                    Text("कुल एंट्री: " + monthEntries.size + " • एक्सरसाइज: " + monthExercise + " मिनट • पानी: " + String.format(Locale.US, "%.1f", monthWater) + " लीटर", style = MaterialTheme.typography.bodyMedium)
-                    if (monthEntries.isEmpty()) {
-                        Text("इस महीने अभी कोई हेल्थ रिकॉर्ड उपलब्ध नहीं है।", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } else {
-                        Text("तारीख के अनुसार रिकॉर्ड", fontWeight = FontWeight.SemiBold)
-                        monthEntries.groupBy { it.entryDate }.toSortedMap(compareByDescending { it }).forEach { (date, dayEntries) ->
-                            ListItem(
-                                headlineContent = { Text(date, fontWeight = FontWeight.SemiBold) },
-                                supportingContent = { Text(dayEntries.joinToString(" • ") { it.category + ": " + it.activity }) },
-                                trailingContent = { Text(dayEntries.size.toString() + " रिकॉर्ड", color = MaterialTheme.colorScheme.primary) }
-                            )
-                        }
-                    }
-                }
-            }
+            HealthReportCard(entries = entries, today = today, advice = advice,
+                onDownloadPdf = { reportLauncher.launch("Quantum_Health_Report_${today}.pdf") })
         }
         item {
             Text("मेरी Health Profile", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -210,6 +165,104 @@ fun HealthLifestyleScreen(viewModel: QuantumViewModel, memberId: String, languag
             }
         }
         if (message.isNotBlank()) item { Text(message, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+
+@Composable
+private fun HealthReportCard(entries: List<HealthEntry>, today: String, advice: String, onDownloadPdf: () -> Unit) {
+    var period by remember { mutableStateOf("MONTH") }
+    val now = java.time.LocalDate.parse(today)
+    val from = if (period == "WEEK") now.minusDays(6) else now.withDayOfMonth(1)
+    val rows = entries.filter { runCatching { val d=java.time.LocalDate.parse(it.entryDate); !d.isBefore(from) && !d.isAfter(now) }.getOrDefault(false) }
+    fun minutes(test: (HealthEntry)->Boolean) = rows.filter(test).sumOf { it.durationMinutes }
+    val yoga=minutes { it.category.equals("YOGA",true) || it.activity.contains("yoga",true) }
+    val walk=minutes { it.activity.contains("walk",true) }
+    val workout=minutes { it.category.equals("EXERCISE",true) && !it.activity.contains("walk",true) && !it.activity.contains("yoga",true) }
+    val total=rows.sumOf { it.durationMinutes }
+    val days=rows.groupBy { it.entryDate }.toSortedMap(compareByDescending { it })
+    Card(Modifier.fillMaxWidth(), shape=RoundedCornerShape(28.dp), colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface), elevation=CardDefaults.cardElevation(8.dp)) {
+        Column(Modifier.background(Brush.linearGradient(listOf(Color(0xFF142B70),Color(0xFF6626A8),Color(0xFF087F8C)))).padding(1.dp)) {
+            Column(Modifier.background(MaterialTheme.colorScheme.surface,RoundedCornerShape(27.dp)).padding(16.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Box(Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(Brush.linearGradient(listOf(Color(0xFFFF5577),Color(0xFFFFA34D)))),contentAlignment=Alignment.Center) { Icon(Icons.Default.Favorite,null,tint=Color.White) }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("HEALTH REPORT",color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.labelLarge)
+                        Text("मेरी सेहत, मेरी प्रगति",fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.titleLarge)
+                        Text(if(period=="WEEK") "पिछले 7 दिन" else now.month.name.lowercase().replaceFirstChar{it.uppercase()}+" "+now.year,color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelMedium)
+                    }
+                    Icon(Icons.Default.AutoGraph,null,tint=Color(0xFF12A783),modifier=Modifier.size(28.dp))
+                }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                    listOf("WEEK" to "साप्ताहिक","MONTH" to "मासिक").forEach { (key,label)->
+                        val selected=period==key
+                        Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if(selected) Brush.linearGradient(listOf(Color(0xFF315BEB),Color(0xFF792FE0))) else Brush.linearGradient(listOf(Color.Transparent,Color.Transparent))).clickable{period=key}.padding(10.dp),contentAlignment=Alignment.Center) {
+                            Text(label,color=if(selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,fontWeight=FontWeight.Bold)
+                        }
+                    }
+                }
+                Row(horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                    HealthColorMetric("🧘","योग",yoga,Color(0xFF18A66A),Modifier.weight(1f))
+                    HealthColorMetric("🚶","वॉक",walk,Color(0xFF247BE8),Modifier.weight(1f))
+                    HealthColorMetric("🏋","एक्सरसाइज",workout,Color(0xFFEA7B24),Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Brush.horizontalGradient(listOf(Color(0xFFEAF0FF),Color(0xFFF3EAFE)))).padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("कुल एक्टिविटी टाइम",color=Color(0xFF38466C),style=MaterialTheme.typography.labelMedium)
+                        Text("$total मिनट",color=Color(0xFF242D63),style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.ExtraBold)
+                    }
+                    Text("${days.size} सक्रिय दिन",color=Color(0xFF4C3BB0),fontWeight=FontWeight.Bold)
+                }
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Icon(Icons.Default.CalendarMonth,null,tint=MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(7.dp))
+                    Text("दिन के अनुसार गतिविधियाँ",fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.titleMedium)
+                }
+                if(days.isEmpty()) Text("इस अवधि में अभी कोई हेल्थ रिकॉर्ड नहीं है। नई एंट्री जोड़ने पर रिपोर्ट यहाँ अपने आप दिखेगी।",color=MaterialTheme.colorScheme.onSurfaceVariant)
+                else days.forEach { (date,dayRows)->
+                    val parsed=runCatching{java.time.LocalDate.parse(date)}.getOrNull()
+                    val grouped=dayRows.filter{it.durationMinutes>0}.groupBy{it.activity.trim().ifBlank{it.category}}.mapValues{(_,v)->v.sumOf{it.durationMinutes}}
+                    val dayTotal=grouped.values.sum()
+                    Card(shape=RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceVariant.copy(alpha=.7f))) {
+                        Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.width(68.dp).clip(RoundedCornerShape(13.dp)).background(Brush.verticalGradient(listOf(Color(0xFF5A42D5),Color(0xFF2683D8)))).padding(vertical=9.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                                Text(parsed?.dayOfMonth?.toString()?:date.take(2),color=Color.White,fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.headlineSmall)
+                                Text(parsed?.format(java.time.format.DateTimeFormatter.ofPattern("MMM",Locale.ENGLISH))?:"",color=Color.White,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall)
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                                grouped.forEach{(name,value)->Row(verticalAlignment=Alignment.CenterVertically){
+                                    Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF16A58A)))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(name,Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold,maxLines=1)
+                                    Text("$value min",style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
+                                }}
+                                if(grouped.isEmpty()) Text(dayRows.joinToString(" • "){it.activity},style=MaterialTheme.typography.bodySmall)
+                            }
+                            Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                                Text("$dayTotal",color=Color(0xFF0B9870),fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.titleMedium)
+                                Text("मिनट",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+                if(advice.isNotBlank()) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Color(0xFFFFF4DF)).padding(11.dp),verticalAlignment=Alignment.Top) {
+                    Icon(Icons.Default.Lightbulb,null,tint=Color(0xFFB66B08)); Spacer(Modifier.width(7.dp))
+                    Column { Text("आज का सुझाव",fontWeight=FontWeight.Bold,color=Color(0xFF8A5200)); Text(advice,color=Color(0xFF634A2C),style=MaterialTheme.typography.bodySmall) }
+                }
+                OutlinedButton(onClick=onDownloadPdf,modifier=Modifier.align(Alignment.End)) { Icon(Icons.Default.PictureAsPdf,null); Spacer(Modifier.width(6.dp)); Text("PDF डाउनलोड (वैकल्पिक)") }
+            }
+        }
+    }
+}
+@Composable
+private fun HealthColorMetric(icon:String,label:String,minutes:Int,color:Color,modifier:Modifier=Modifier) {
+    Column(modifier.clip(RoundedCornerShape(17.dp)).background(Brush.linearGradient(listOf(color.copy(alpha=.22f),color.copy(alpha=.07f)))).border(1.dp,color.copy(alpha=.45f),RoundedCornerShape(17.dp)).padding(vertical=11.dp,horizontal=4.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+        Text(icon,style=MaterialTheme.typography.titleLarge)
+        Text(minutes.toString(),color=color,fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.headlineSmall)
+        Text(label,fontWeight=FontWeight.Bold,style=MaterialTheme.typography.labelSmall,maxLines=1)
+        Text("मिनट",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
