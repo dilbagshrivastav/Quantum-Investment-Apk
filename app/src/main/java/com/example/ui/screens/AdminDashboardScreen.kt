@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -207,14 +209,17 @@ fun AdminDashboardScreen(
         )
     }
 
-    PullToRefreshBox(
-        isRefreshing = isSyncing,
-        onRefresh = onFetchGoogleSheets,
-        modifier = Modifier.fillMaxSize()
-    ) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(isSyncing) {
+                var pullDistance = 0f
+                detectVerticalDragGestures(
+                    onVerticalDrag = { _, dragAmount -> if (dragAmount > 0f) pullDistance += dragAmount },
+                    onDragEnd = { if (pullDistance > 96f && !isSyncing) onFetchGoogleSheets(); pullDistance = 0f },
+                    onDragCancel = { pullDistance = 0f }
+                )
+            }
             .background(MaterialTheme.colorScheme.background)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -876,7 +881,6 @@ fun AdminDashboardScreen(
         }
     }
 
-    }
 
     if (showDeclareWinnerDialog) {
         AlertDialog(
