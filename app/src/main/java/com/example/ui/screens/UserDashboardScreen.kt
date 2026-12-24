@@ -19,7 +19,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import com.example.R
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -37,6 +36,7 @@ import com.example.ui.viewmodel.WinnerModel
 import com.example.util.ReminderNotificationHelper
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun UserDashboardScreen(
     onNavigateToPortfolio: () -> Unit = {},
     user: MemberEntity,
@@ -98,17 +98,6 @@ fun UserDashboardScreen(
         if (id.startsWith("QI", ignoreCase = true)) id.uppercase() else "QI$id"
     }
 
-    val today = java.time.LocalDate.now()
-    val eventBanner = when {
-        today.monthValue == 12 && today.dayOfMonth in 20..26 -> R.drawable.login_header_christmas
-        (today.monthValue == 12 && today.dayOfMonth >= 27) || (today.monthValue == 1 && today.dayOfMonth <= 3) -> R.drawable.login_header_newyear
-        today.monthValue == 1 && today.dayOfMonth in 10..14 -> R.drawable.login_header_lohri
-        today.monthValue == 3 -> R.drawable.login_header_holi_1787113523933
-        today.monthValue == 8 -> R.drawable.login_header_august_1787113539085
-        today.monthValue == 10 || today.monthValue == 11 -> R.drawable.login_header_diwali_1787113507193
-        else -> R.drawable.login_header_illustration_1787108000020
-    }
-
     val paidInstallments = userInstallments.filter { it.status.equals("Paid", ignoreCase = true) }
     val paidCount = paidInstallments.size
     val totalPaidAmount = paidInstallments.sumOf { it.amount }
@@ -117,27 +106,18 @@ fun UserDashboardScreen(
     val remainingMonths = (planDurationMonths - paidCount).coerceAtLeast(0)
     val remainingAmount = (remainingMonths * planMonthlyAmount).toInt()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+    PullToRefreshBox(
+        isRefreshing = isSyncing,
+        onRefresh = { onRefreshSheetData?.invoke() },
+        modifier = Modifier.fillMaxSize()
     ) {
-        // Seasonal festival banner changes automatically by calendar date.
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
         ) {
-            Image(
-                painter = painterResource(id = eventBanner),
-                contentDescription = if (isHindi) "त्योहार विशेष बैनर" else "Seasonal festival banner",
-                modifier = Modifier.fillMaxWidth().height(142.dp),
-                contentScale = ContentScale.Crop
-            )
-        }
-
         // 1. Welcome Header Card
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -1484,6 +1464,8 @@ private fun CommissionTierTile(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                 )
             }
+        }
+    }
         }
     }
 }
