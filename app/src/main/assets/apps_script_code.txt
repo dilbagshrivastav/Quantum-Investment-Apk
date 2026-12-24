@@ -1394,9 +1394,18 @@ function healthProfileFor_(ss, memberId) {
   for(var i=1;i<rows.length;i++) if(normalizeQuantumMemberId_(rows[i][0])===normalizeQuantumMemberId_(memberId)) return {memberId:String(rows[i][0]),age:Number(rows[i][1]||0),heightCm:Number(rows[i][2]||0),weightKg:Number(rows[i][3]||0),targetWeightKg:Number(rows[i][4]||0),fitnessGoal:String(rows[i][5]||""),activityLevel:String(rows[i][6]||"")};
   return null;
 }
+function healthDateKey_(value) {
+  if (value instanceof Date && !isNaN(value.getTime())) return Utilities.formatDate(value, Session.getScriptTimeZone(), "yyyy-MM-dd");
+  var raw=String(value||"").trim();
+  if (!raw) return "";
+  var iso=raw.match(/^(\\d{4})-(\\d{1,2})-(\\d{1,2})/);
+  if (iso) return iso[1]+"-"+("0"+iso[2]).slice(-2)+"-"+("0"+iso[3]).slice(-2);
+  var parsed=new Date(raw);
+  return !isNaN(parsed.getTime()) ? Utilities.formatDate(parsed, Session.getScriptTimeZone(), "yyyy-MM-dd") : raw;
+}
 function healthEntriesFor_(ss,memberId) {
   var rows=ss.getSheetByName("Health_Entries").getDataRange().getValues(), out=[];
-  for(var i=1;i<rows.length;i++) if(normalizeQuantumMemberId_(rows[i][1])===normalizeQuantumMemberId_(memberId)) out.push({recordId:String(rows[i][0]),memberId:String(rows[i][1]),entryDate:String(rows[i][2]),category:String(rows[i][3]),activity:String(rows[i][4]),value:Number(rows[i][5]||0),unit:String(rows[i][6]||""),durationMinutes:Number(rows[i][7]||0),details:String(rows[i][8]||"")});
+  for(var i=1;i<rows.length;i++) if(normalizeQuantumMemberId_(rows[i][1])===normalizeQuantumMemberId_(memberId)) out.push({recordId:String(rows[i][0]),memberId:String(rows[i][1]),entryDate:healthDateKey_(rows[i][2]),category:String(rows[i][3]),activity:String(rows[i][4]),value:Number(rows[i][5]||0),unit:String(rows[i][6]||""),durationMinutes:Number(rows[i][7]||0),details:String(rows[i][8]||"")});
   return out.reverse();
 }
 function healthRowsForMember_(ss,sheetName,memberId) {
