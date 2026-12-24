@@ -11,9 +11,34 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+
+val LocalQuantumDesignStyle = staticCompositionLocalOf { "Bento Grid" }
+
+@Composable
+fun Modifier.quantumSurfaceModifier(): Modifier {
+    val style = LocalQuantumDesignStyle.current
+    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    return when (style) {
+        "Glassmorphism" -> this.shadow(12.dp, RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp)).border(1.dp, Color.White.copy(alpha = if (dark) 0.24f else 0.72f), RoundedCornerShape(26.dp))
+        "Liquid Clay" -> this.shadow(10.dp, RoundedCornerShape(34.dp)).clip(RoundedCornerShape(34.dp)).background(Brush.linearGradient(listOf(Color(0xFFB8A8FF).copy(alpha=.16f), Color(0xFF8DD8E8).copy(alpha=.12f))))
+        "Neumorphism" -> this.shadow(7.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).border(1.dp, if (dark) Color.White.copy(alpha=.05f) else Color.White.copy(alpha=.8f), RoundedCornerShape(20.dp))
+        "Claymorphism" -> this.shadow(13.dp, RoundedCornerShape(30.dp)).clip(RoundedCornerShape(30.dp)).border(1.dp, Color.White.copy(alpha=.6f), RoundedCornerShape(30.dp))
+        "Maximalism" -> this.shadow(5.dp, RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).border(2.dp, Color(0xFFE65A45), RoundedCornerShape(10.dp))
+        "Spatial UI" -> this.shadow(16.dp, RoundedCornerShape(32.dp)).clip(RoundedCornerShape(32.dp)).border(1.dp, Color.White.copy(alpha=.35f), RoundedCornerShape(32.dp))
+        else -> this.clip(RoundedCornerShape(24.dp))
+    }
+}
 
 fun getThemeColorScheme(themeName: String, darkTheme: Boolean): ColorScheme {
     val (primary, primaryLight, secondary, secondaryLight) = when (themeName) {
@@ -84,5 +109,7 @@ fun QuantumTheme(
         large = RoundedCornerShape((radius.value * 1.15f).dp),
         extraLarge = RoundedCornerShape((radius.value * 1.35f).dp)
     )
-    MaterialTheme(colorScheme = styledScheme, typography = Typography, shapes = appShapes, content = content)
+    CompositionLocalProvider(LocalQuantumDesignStyle provides designStyle) {
+        MaterialTheme(colorScheme = styledScheme, typography = Typography, shapes = appShapes, content = content)
+    }
 }
