@@ -98,6 +98,7 @@ dependencies {
   implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)
   implementation(libs.converter.moshi)
+  implementation(libs.firebase.ai) // Still used by the separate Admin AI Agent feature.
   // Uncomment to use Firestore:
   // implementation(libs.firebase.firestore)
 
