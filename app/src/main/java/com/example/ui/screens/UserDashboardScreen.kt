@@ -915,29 +915,21 @@ fun UserDashboardScreen(
         Spacer(modifier = Modifier.height(20.dp))
 
         // 6. 3-LEVEL REFERRAL COMMISSION VISUAL SUMMARY CARD (₹50, ₹30, ₹20)
-        val level1Members = remember(allMembers, user.memberId) {
-            allMembers.filter { it.sponsorId == user.memberId && !it.isAdmin }
+        // Use the same normalized 3-level calculation as the Admin commission screen.
+        // This also matches sponsor IDs with/without the QI prefix and supported legacy references.
+        val commissionHierarchy = remember(allMembers, user.memberId) {
+            com.example.ui.utils.ReferralCalculator.calculateHierarchy(user, allMembers)
         }
-        val level1Ids = remember(level1Members) { level1Members.map { it.memberId }.toSet() }
-
-        val level2Members = remember(allMembers, level1Ids) {
-            if (level1Ids.isEmpty()) emptyList()
-            else allMembers.filter { it.sponsorId in level1Ids && !it.isAdmin }
-        }
-        val level2Ids = remember(level2Members) { level2Members.map { it.memberId }.toSet() }
-
-        val level3Members = remember(allMembers, level2Ids) {
-            if (level2Ids.isEmpty()) emptyList()
-            else allMembers.filter { it.sponsorId in level2Ids && !it.isAdmin }
-        }
-
+        val level1Members = commissionHierarchy.level1
+        val level2Members = commissionHierarchy.level2
+        val level3Members = commissionHierarchy.level3
         val l1Commission = level1Members.size * 50
         val l2Commission = level2Members.size * 30
         val l3Commission = level3Members.size * 20
-        val totalCommission = l1Commission + l2Commission + l3Commission
-        val totalTeamMembers = level1Members.size + level2Members.size + level3Members.size
-        val paidCommission = user.paidCommission.toInt()
-        val pendingCommission = maxOf(0, totalCommission - paidCommission)
+        val totalCommission = commissionHierarchy.earnedCommission
+        val totalTeamMembers = commissionHierarchy.totalMembersCount
+        val paidCommission = commissionHierarchy.paidCommission
+        val pendingCommission = commissionHierarchy.pendingCommission
 
         Card(
             modifier = Modifier

@@ -32,6 +32,8 @@ import com.example.ui.theme.GoldLight
 import com.example.ui.theme.NavyLight
 import com.example.ui.theme.NavyPrimary
 import com.example.ui.viewmodel.QuantumViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlin.math.pow
 
@@ -80,6 +82,20 @@ fun UserPortfolioScreen(
 
     val pnl = currentValue - totalInvested
     val pnlPercentage = if (totalInvested > 0) (pnl / totalInvested) * 100 else 0.0
+
+    // Group statement activity by month and sort newest month first.
+    val monthlyTransactionGroups = remember(allTxns, selectedFilter) {
+        val selected = allTxns.filter { txn ->
+            when (selectedFilter) {
+                "BUY" -> txn.type == "BUY"
+                "DIVIDEND" -> txn.type.contains("DIVIDEND", true)
+                else -> true
+            }
+        }
+        selected.sortedByDescending { transactionDateMillis(it.date) }
+            .groupBy { transactionMonthLabel(it.date) }
+            .toList()
+    }
 
     Scaffold(
         topBar = {
@@ -919,7 +935,36 @@ fun UserPortfolioScreen(
                     )
                 }
             } else {
-                items(filteredTxns.reversed()) { txn ->
+                monthlyTransactionGroups.forEach { (monthLabel, monthTransactions) ->
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = NavyPrimary)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(monthLabel, color = GoldLight, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                    Text(
+                                        text = if (isHindi) "${monthTransactions.size} लेन-देन" else "${monthTransactions.size} transactions",
+                                        color = Color.White.copy(alpha = 0.78f),
+                                        fontSize = 11.sp
+                                    )
+                                }
+                                Text(
+                                    text = "₹${String.format(Locale.US, "%,.2f", monthTransactions.sumOf { it.amount })}",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 15.sp
+                                )
+                            }
+                        }
+                    }
+                    items(monthTransactions) { txn ->
                     val asset = assets.find { it.assetId == txn.assetId }
                     val isDividend = txn.type.contains("DIVIDEND", true)
 
@@ -1017,6 +1062,7 @@ fun UserPortfolioScreen(
                             }
                         }
                     }
+                    }
                 }
             }
 
@@ -1024,6 +1070,30 @@ fun UserPortfolioScreen(
                 Spacer(modifier = Modifier.height(24.dp))
             }
         }
+    }
+}
+
+
+private fun transactionDateMillis(rawDate: String): Long {
+    val patterns = listOf("dd-MM-yyyy", "yyyy-MM-dd", "dd/MM/yyyy", "MM/dd/yyyy")
+    for (pattern in patterns) {
+        try {
+            val parser = SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }
+            val parsed = parser.parse(rawDate.trim())
+            if (parsed != null) return parsed.time
+        } catch (_: Exception) {
+            // Try the next supported date format.
+        }
+    }
+    return 0L
+}
+
+private fun transactionMonthLabel(rawDate: String): String {
+    val millis = transactionDateMillis(rawDate)
+    return if (millis > 0L) {
+        SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(millis))
+    } else {
+        if (rawDate.isBlank()) "Date not available" else rawDate
     }
 }
 
