@@ -43,6 +43,8 @@ fun UserProfileScreen(
     user: MemberEntity,
     language: String,
     currentTheme: String = "Navy",
+    currentDesign: String = "Bento Grid",
+    onSelectDesign: (String) -> Unit = {},
     isDarkMode: Boolean = false,
     onToggleLanguage: () -> Unit,
     onSelectTheme: (String) -> Unit = {},
@@ -580,6 +582,35 @@ fun UserProfileScreen(
                         onClick = { onSelectTheme("Sunset") },
                         modifier = Modifier.weight(1f)
                     )
+                }
+
+                Text(
+                    text = if (isHindi) "ऐप का डिज़ाइन चुनें" else "Choose App Design Style",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold
+                )
+                val designStyles = listOf(
+                    "Glassmorphism", "Liquid Clay", "Neumorphism", "Claymorphism",
+                    "Maximalism", "Bento Grid", "Spatial UI"
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    designStyles.chunked(2).forEach { styleRow ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            styleRow.forEach { style ->
+                                FilterChip(
+                                    selected = currentDesign == style,
+                                    onClick = { onSelectDesign(style) },
+                                    label = { Text(style, fontWeight = FontWeight.SemiBold) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (styleRow.size == 1) Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
                 }
 
                 // Dark Mode Switch

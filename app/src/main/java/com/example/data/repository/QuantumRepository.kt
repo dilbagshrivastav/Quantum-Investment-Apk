@@ -40,9 +40,10 @@ class QuantumRepository(
         name: String,
         mobile: String,
         sponsorId: String?,
-        passwordPin: String = "12345",
+        passwordPin: String,
         customMemberId: String? = null
     ): String {
+        require(passwordPin.trim().length >= 4) { "A unique member PIN of at least 4 characters is required." }
         val existingIds = memberDao.getAllMemberIdsDirect().toSet()
 
         val memberId = if (!customMemberId.isNullOrBlank()) {
@@ -72,7 +73,7 @@ class QuantumRepository(
             mobile = mobile.trim(),
             sponsorId = sponsorId?.trim()?.ifBlank { null },
             joiningDate = today,
-            passwordPin = passwordPin.trim().ifBlank { "12345" },
+            passwordPin = passwordPin.trim(),
             isAdmin = false,
             status = "Active"
         )
@@ -106,6 +107,24 @@ class QuantumRepository(
         memberDao.updateMember(member)
     }
 
+    suspend fun clearAllCachedMemberPins() {
+        memberDao.clearAllCachedMemberPins()
+    }
+
+    suspend fun clearSheetManagedData() {
+        memberDao.deleteAllMembers()
+        repaymentDao.deleteAllRepayments()
+        sipTransactionDao.deleteAllTransactions()
+    }
+
+    suspend fun retainOnlyMemberData(memberId: String) {
+        memberDao.deleteAllMembersExcept(memberId)
+        planDao.deletePlansExceptMember(memberId)
+        installmentDao.deleteInstallmentsExceptMember(memberId)
+        repaymentDao.deleteRepaymentsExceptMember(memberId)
+        sipTransactionDao.deleteTransactionsExceptMember(memberId)
+    }
+
     suspend fun deleteMember(memberId: String) {
         sipTransactionDao.deleteTransactionsForMember(memberId)
         installmentDao.deleteInstallmentsForMember(memberId)
@@ -113,18 +132,6 @@ class QuantumRepository(
         repaymentDao.deleteRepaymentsForMember(memberId)
         memberDao.clearSponsorId(memberId)
         memberDao.deleteMemberById(memberId)
-    }
-
-    suspend fun purgeDemoData() {
-        val demoIds = listOf("QI1002", "QI1003", "QI1004", "QI1005", "QI1006")
-        demoIds.forEach { demoId ->
-            sipTransactionDao.deleteTransactionsForMember(demoId)
-            installmentDao.deleteInstallmentsForMember(demoId)
-            planDao.deletePlansForMember(demoId)
-            repaymentDao.deleteRepaymentsForMember(demoId)
-            memberDao.clearSponsorId(demoId)
-            memberDao.deleteMemberById(demoId)
-        }
     }
 
     suspend fun deletePlan(planId: Long) {

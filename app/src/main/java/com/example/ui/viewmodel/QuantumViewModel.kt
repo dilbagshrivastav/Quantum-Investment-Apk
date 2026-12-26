@@ -23,6 +23,61 @@ data class WinnerModel(
     val remarks: String = "Committee Lucky Draw Winner"
 )
 
+data class SchemeModel(
+    val schemeId: String = "",
+    val name: String,
+    val monthlyAmount: Double,
+    val durationMonths: Int,
+    val expectedReturn: Double = 0.0,
+    val description: String = "",
+    val status: String = "Active"
+)
+
+data class TradingTradeModel(
+    val tradeId: String,
+    val clientId: String,
+    val clientName: String,
+    val memberId: String,
+    val referralMemberId: String,
+    val grossProfit: Double,
+    val tradingCharges: Double,
+    val netProfit: Double,
+    val clientShare: Double,
+    val managementFee: Double,
+    val referralPool: Double,
+    val quantumRetainedFee: Double,
+    val tradeDate: String,
+    val remarks: String
+)
+
+data class TradingCommissionModel(
+    val commissionId: String,
+    val tradeId: String,
+    val clientId: String,
+    val referrerMemberId: String,
+    val level: Int,
+    val poolSharePercent: Double,
+    val commissionAmount: Double,
+    val status: String,
+    val date: String,
+    val paidDate: String = "",
+    val paymentMethod: String = "",
+    val transactionNumber: String = "",
+    val paidAmount: Double = 0.0,
+    val balanceAmount: Double = 0.0
+)
+
+data class SchemeCommissionModel(
+    val entryId: String,
+    val memberId: String,
+    val amount: Double,
+    val entryType: String,
+    val date: String,
+    val paymentMethod: String = "",
+    val transactionNumber: String = "",
+    val remarks: String = ""
+)
+
 data class AnnouncementModel(
     val id: String = java.util.UUID.randomUUID().toString(),
     val title: String,
@@ -32,6 +87,21 @@ data class AnnouncementModel(
     val isActive: Boolean = true,
     val mustAcknowledgeOnLogin: Boolean = true,
     val author: String = "Qurratulain Committee"
+)
+
+
+data class HealthProfile(
+    val age: Int = 0, val heightCm: Double = 0.0, val weightKg: Double = 0.0,
+    val targetWeightKg: Double = 0.0, val fitnessGoal: String = "",
+    val activityLevel: String = ""
+)
+data class HealthEntry(
+    val recordId: String, val entryDate: String, val category: String, val activity: String,
+    val value: Double, val unit: String, val durationMinutes: Int, val details: String
+)
+data class HealthAdminOverview(
+    val registeredMembers: Int = 0, val activeToday: Int = 0,
+    val active7Days: Int = 0, val active30Days: Int = 0, val entriesToday: Int = 0
 )
 
 class QuantumViewModel(application: Application) : AndroidViewModel(application) {
@@ -62,11 +132,26 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     private val _language = MutableStateFlow("en") // "en" or "hi"
     val language: StateFlow<String> = _language.asStateFlow()
 
-    private val _appTheme = MutableStateFlow("Navy") // "Navy", "RoyalBlue", "Emerald", "Purple", "Sunset"
+    private val _appTheme = MutableStateFlow("Navy") // Existing color palette
+    private val _appDesign = MutableStateFlow("Bento Grid")
+    val appDesign: StateFlow<String> = _appDesign.asStateFlow()
     val appTheme: StateFlow<String> = _appTheme.asStateFlow()
 
     private val _isDarkMode = MutableStateFlow(false)
     val isDarkMode: StateFlow<Boolean> = _isDarkMode.asStateFlow()
+
+    private val _healthProfile = MutableStateFlow(HealthProfile())
+    val healthProfile: StateFlow<HealthProfile> = _healthProfile.asStateFlow()
+    private val _healthEntries = MutableStateFlow<List<HealthEntry>>(emptyList())
+    val healthEntries: StateFlow<List<HealthEntry>> = _healthEntries.asStateFlow()
+    private val _healthMessage = MutableStateFlow("")
+    val healthMessage: StateFlow<String> = _healthMessage.asStateFlow()
+    private val _healthAdminOverview = MutableStateFlow(HealthAdminOverview())
+    val healthAdminOverview: StateFlow<HealthAdminOverview> = _healthAdminOverview.asStateFlow()
+    private val _healthAdminMemberEntries = MutableStateFlow<List<HealthEntry>>(emptyList())
+    val healthAdminMemberEntries: StateFlow<List<HealthEntry>> = _healthAdminMemberEntries.asStateFlow()
+    private val _healthAdminMemberProfile = MutableStateFlow<HealthProfile?>(null)
+    val healthAdminMemberProfile: StateFlow<HealthProfile?> = _healthAdminMemberProfile.asStateFlow()
 
     // Winner Management State
     private val _thisMonthWinner = MutableStateFlow<WinnerModel?>(null)
@@ -74,6 +159,21 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     private val _allWinners = MutableStateFlow<List<WinnerModel>>(emptyList())
     val allWinners: StateFlow<List<WinnerModel>> = _allWinners.asStateFlow()
+
+    private val _schemes = MutableStateFlow<List<SchemeModel>>(emptyList())
+    val schemes: StateFlow<List<SchemeModel>> = _schemes.asStateFlow()
+
+    private val _tradingTrades = MutableStateFlow<List<TradingTradeModel>>(emptyList())
+    val tradingTrades: StateFlow<List<TradingTradeModel>> = _tradingTrades.asStateFlow()
+
+    private val _tradingCommissions = MutableStateFlow<List<TradingCommissionModel>>(emptyList())
+    val tradingCommissions: StateFlow<List<TradingCommissionModel>> = _tradingCommissions.asStateFlow()
+
+    private val _memberDownlineMembers = MutableStateFlow<List<MemberEntity>>(emptyList())
+    val memberDownlineMembers: StateFlow<List<MemberEntity>> = _memberDownlineMembers.asStateFlow()
+    
+    private val _schemeCommissions = MutableStateFlow<List<SchemeCommissionModel>>(emptyList())
+    val schemeCommissions: StateFlow<List<SchemeCommissionModel>> = _schemeCommissions.asStateFlow()
 
     // Announcement Management State
     private val _announcements = MutableStateFlow<List<AnnouncementModel>>(emptyList())
@@ -86,207 +186,68 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     val showLoginAnnouncementDialog: StateFlow<Boolean> = _showLoginAnnouncementDialog.asStateFlow()
 
     // Admin Credentials State
-    private val _adminUsername = MutableStateFlow("admin")
+    private val _adminUsername = MutableStateFlow("")
     val adminUsername: StateFlow<String> = _adminUsername.asStateFlow()
 
-    private val _adminPassword = MutableStateFlow("admin123")
+    private val _adminPassword = MutableStateFlow("")
     val adminPassword: StateFlow<String> = _adminPassword.asStateFlow()
 
     init {
         loadSavedAdminCredentials()
+        val appearancePrefs = application.getSharedPreferences("quantum_appearance", android.content.Context.MODE_PRIVATE)
+        _appTheme.value = appearancePrefs.getString("color_palette", "Navy") ?: "Navy"
+        _appDesign.value = appearancePrefs.getString("design_style", "Bento Grid") ?: "Bento Grid"
+        _isDarkMode.value = appearancePrefs.getBoolean("dark_mode", false)
         loadSavedWinner()
         loadSavedAnnouncements()
-        
-        // Auto-sync with Google Sheet on startup if configured and ensure members exist
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                // Ensure initial members and admin exist if database is currently empty
-                val existingMembers = repository.getAllMembersDirect()
-                if (existingMembers.isEmpty() || existingMembers.none { !it.isAdmin }) {
-                    val initialMembers = listOf(
-                        MemberEntity("QI1001", "Aarav Sharma", "9876543210", null, "01-01-2026", "12345", false, "Active"),
-                        MemberEntity("QI1002", "Priya Patel", "9876543211", "QI1001", "05-01-2026", "12345", false, "Active"),
-                        MemberEntity("QI1003", "Rahul Verma", "9876543212", "QI1001", "10-01-2026", "12345", false, "Active"),
-                        MemberEntity("QI1004", "Sneha Singh", "9876543213", "QI1002", "15-01-2026", "12345", false, "Active"),
-                        MemberEntity("QI1005", "Ramesh Kumar", "9876543214", "QI1002", "20-01-2026", "12345", false, "Active"),
-                        MemberEntity("QI1006", "Mohammad Farooq", "9876543215", "QI1003", "25-01-2026", "12345", false, "Active")
-                    )
-                    initialMembers.forEach { repository.insertMemberDirect(it) }
+        viewModelScope.launch { restoreAdminSession() }
 
-                    var planIdCounter = 1L
-                    var installmentIdCounter = 1L
-                    initialMembers.forEach { m ->
-                        val plan = PlanEntity(
-                            planId = planIdCounter,
-                            memberId = m.memberId,
-                            planNumber = 1,
-                            monthlyAmount = 500.0,
-                            durationMonths = 24,
-                            startDate = "01-01-2026",
-                            expectedCompletionDate = "01-12-2027",
-                            status = "Active"
-                        )
-                        repository.insertPlanDirect(plan)
+        // Google Sheet endpoint is configured explicitly by the administrator.
+        // Never embed a private deployment URL or spreadsheet identifier in the APK.
+    }
 
-                        val installments = mutableListOf<InstallmentEntity>()
-                        val months = listOf("Jan 2026", "Feb 2026", "Mar 2026", "Apr 2026", "May 2026", "Jun 2026", "Jul 2026", "Aug 2026", "Sep 2026", "Oct 2026", "Nov 2026", "Dec 2026")
-                        for (monthIdx in 1..24) {
-                            val mName = if (monthIdx <= 12) months[monthIdx - 1] else "Month $monthIdx"
-                            val isPaid = monthIdx <= 7
-                            val isCurrentMonth = monthIdx == 8
-                            val status = when {
-                                isPaid -> "Paid"
-                                isCurrentMonth -> "Due"
-                                else -> "Upcoming"
-                            }
-                            val payDate = if (isPaid) "05-0${monthIdx}-2026" else null
-                            val txnNo = if (isPaid) "TXN_${m.memberId}_M$monthIdx" else null
-
-                            installments.add(
-                                InstallmentEntity(
-                                    installmentId = installmentIdCounter++,
-                                    planId = planIdCounter,
-                                    memberId = m.memberId,
-                                    monthNumber = monthIdx,
-                                    dueDate = "10-$mName",
-                                    amount = 500.0,
-                                    status = status,
-                                    paymentDate = payDate,
-                                    transactionNumber = txnNo,
-                                    remarks = if (isPaid) "Paid via UPI / Cash" else ""
-                                )
-                            )
-                        }
-                        repository.insertInstallmentsDirect(installments)
-                        planIdCounter++
-                    }
-                }
-
-                val latestUrl = "https://script.google.com/macros/s/AKfycbyq9r5DRSRjwxT4bL5eauRRDYr3hj1dY_7GbJFSpkw2DE8FhLFioRpWECOxLGgJT_fFqA/exec"
-                val config = repository.googleSheetConfig.firstOrNull()
-                if (config == null || config.webAppUrl.isBlank() || config.webAppUrl.contains("AKfycbxoGneNATpyVyjjYL44Ot1O_5GjnmorrHt39tV5L1hR-9ZTLbZJsosUHzMc0WtUhPKXsA")) {
-                    repository.saveGoogleSheetConfig(
-                        GoogleSheetConfigEntity(
-                            id = 1,
-                            webAppUrl = latestUrl,
-                            sheetId = config?.sheetId ?: "12VexQ3OnH7MI6P4DpU8grRSsEVdgK_YF2Ee7_oYLQhI",
-                            autoSyncEnabled = true,
-                            lastSyncedAt = "Auto-configured"
-                        )
-                    )
-                }
-                syncFromGoogleSheet()
-            } catch (e: Exception) {
-                Log.e("QuantumViewModel", "Initial background sync error", e)
-            }
+    private suspend fun restoreAdminSession() {
+        val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+        val token = prefs.getString("admin_session_token", "").orEmpty()
+        if (token.isBlank()) return
+        val config = repository.googleSheetConfig.firstOrNull()
+        val url = config?.webAppUrl.orEmpty()
+        if (url.isBlank()) return
+        val result = withTimeoutOrNull(15000L) { syncManager.fetchDataFromSheet(url, token) }
+        val json = result?.getOrNull()
+        if (json == null) {
+            prefs.edit().remove("admin_session_token").apply()
+            return
         }
+        _adminUsername.value = prefs.getString("admin_username", "admin") ?: "admin"
+        _currentUser.value = MemberEntity(
+            memberId = "ADMIN001", name = _adminUsername.value, mobile = "",
+            joiningDate = "", passwordPin = "", isAdmin = true, status = "Active"
+        )
+        _isAdminLoggedIn.value = true
+        runCatching { parseAndApplySheetData(json) }
     }
 
     private fun loadSavedAdminCredentials() {
         try {
             val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
-            val savedUser = prefs.getString("admin_username", "admin") ?: "admin"
-            val savedPass = prefs.getString("admin_password", "admin123") ?: "admin123"
+            val savedUser = prefs.getString("admin_username", "") ?: ""
             _adminUsername.value = savedUser
-            _adminPassword.value = savedPass
+            _adminPassword.value = ""
         } catch (e: Exception) {
             Log.e("QuantumViewModel", "Error loading admin credentials", e)
         }
     }
 
     private fun loadSavedWinner() {
-        try {
-            val prefs = getApplication<Application>().getSharedPreferences("winner_prefs", android.content.Context.MODE_PRIVATE)
-            val mId = prefs.getString("winner_member_id", null)
-            val name = prefs.getString("winner_name", null)
-            val month = prefs.getString("winner_month", null)
-            val prize = prefs.getString("winner_prize", null)
-            val date = prefs.getString("winner_date", null)
-            val remarks = prefs.getString("winner_remarks", null)
-            val winnersJsonStr = prefs.getString("all_winners_json", null)
-
-            val winnerList = mutableListOf<WinnerModel>()
-
-            if (!winnersJsonStr.isNullOrBlank()) {
-                try {
-                    val array = org.json.JSONArray(winnersJsonStr)
-                    for (i in 0 until array.length()) {
-                        val obj = array.getJSONObject(i)
-                        winnerList.add(
-                            WinnerModel(
-                                memberId = obj.optString("memberId"),
-                                name = obj.optString("name"),
-                                monthName = obj.optString("monthName"),
-                                prizeAmount = obj.optString("prizeAmount"),
-                                dateAnnounced = obj.optString("dateAnnounced"),
-                                remarks = obj.optString("remarks")
-                            )
-                        )
-                    }
-                } catch (e: Exception) {
-                    Log.e("QuantumViewModel", "Error parsing winners JSON", e)
-                }
-            }
-
-            if (mId != null && name != null) {
-                val currentWinner = WinnerModel(
-                    memberId = mId,
-                    name = name,
-                    monthName = month ?: "Month 8 (August 2026)",
-                    prizeAmount = prize ?: "₹12,000",
-                    dateAnnounced = date ?: "13-08-2026",
-                    remarks = remarks ?: "Committee Lucky Draw Winner"
-                )
-                _thisMonthWinner.value = currentWinner
-                if (winnerList.none { it.memberId == mId && it.monthName == currentWinner.monthName }) {
-                    winnerList.add(0, currentWinner)
-                }
-                _allWinners.value = winnerList
-            } else {
-                val defaultWinner = WinnerModel(
-                    memberId = "QI1005",
-                    name = "Ramesh Kumar",
-                    monthName = "Month 8 (August 2026)",
-                    prizeAmount = "₹12,000",
-                    dateAnnounced = "13-08-2026",
-                    remarks = "Committee Lucky Draw Winner"
-                )
-                _thisMonthWinner.value = defaultWinner
-                _allWinners.value = listOf(defaultWinner)
-            }
-        } catch (e: Exception) {
-            Log.e("QuantumViewModel", "Error loading saved winners", e)
-        }
+        // Winners are loaded from the authenticated Google Sheet after admin sign-in.
+        _thisMonthWinner.value = null
+        _allWinners.value = emptyList()
     }
 
     private fun persistWinners(winners: List<WinnerModel>, activeWinner: WinnerModel?) {
-        val currentActive = activeWinner ?: winners.firstOrNull()
-        val jsonArray = org.json.JSONArray()
-        winners.forEach { w ->
-            val obj = org.json.JSONObject()
-            obj.put("memberId", w.memberId)
-            obj.put("name", w.name)
-            obj.put("monthName", w.monthName)
-            obj.put("prizeAmount", w.prizeAmount)
-            obj.put("dateAnnounced", w.dateAnnounced)
-            obj.put("remarks", w.remarks)
-            jsonArray.put(obj)
-        }
-
-        val prefs = getApplication<Application>().getSharedPreferences("winner_prefs", android.content.Context.MODE_PRIVATE)
-        val editor = prefs.edit()
-        if (currentActive != null) {
-            editor.putString("winner_member_id", currentActive.memberId)
-            editor.putString("winner_name", currentActive.name)
-            editor.putString("winner_month", currentActive.monthName)
-            editor.putString("winner_prize", currentActive.prizeAmount)
-            editor.putString("winner_date", currentActive.dateAnnounced)
-            editor.putString("winner_remarks", currentActive.remarks)
-        }
-        editor.putString("all_winners_json", jsonArray.toString())
-        editor.commit()
-
-        _thisMonthWinner.value = currentActive
+        // In-memory display cache only. The Google Sheet is the canonical winner ledger.
+        _thisMonthWinner.value = activeWinner ?: winners.firstOrNull()
         _allWinners.value = winners
     }
 
@@ -297,22 +258,153 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         prizeAmount: String,
         remarks: String = "Committee Lucky Draw Winner"
     ) {
-        val dateToday = java.text.SimpleDateFormat("dd-MM-yyyy", java.util.Locale.getDefault()).format(java.util.Date())
-        val newWinner = WinnerModel(
-            memberId = memberId.trim(),
-            name = name.trim(),
-            monthName = monthName.trim(),
-            prizeAmount = prizeAmount.trim(),
-            dateAnnounced = dateToday,
-            remarks = remarks.trim()
-        )
+        viewModelScope.launch {
+            val today = java.text.SimpleDateFormat("dd-MM-yyyy", java.util.Locale.getDefault()).format(java.util.Date())
+            val winner = WinnerModel(
+                memberId = memberId.trim(), name = name.trim(), monthName = monthName.trim(),
+                prizeAmount = prizeAmount.trim(), dateAnnounced = today, remarks = remarks.trim()
+            )
+            val result = saveWinnerToSheet(winner, true)
+            if (result.isFailure) {
+                _syncMessage.value = result.exceptionOrNull()?.message ?: "Winner could not be saved to Google Sheet."
+                return@launch
+            }
+            val updated = listOf(winner) + _allWinners.value.filterNot { it.monthName.equals(winner.monthName, true) }
+            persistWinners(updated, winner)
+            addAuditLog("Declared Winner " + winner.name + " (" + winner.memberId + ") for " + winner.monthName, "Winners")
+            _syncMessage.value = "Winner saved to Google Sheet."
+        }
+    }
 
-        val currentList = _allWinners.value.filterNot { it.monthName.equals(newWinner.monthName, ignoreCase = true) }
-        val updatedList = listOf(newWinner) + currentList
+    private suspend fun saveWinnerToSheet(winner: WinnerModel, setActive: Boolean, originalMonthName: String = ""): Result<String> {
+        val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+        val token = prefs.getString("admin_session_token", "").orEmpty()
+        val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+        return syncManager.saveWinnerRecord(url, token, winner, setActive, originalMonthName)
+    }
 
-        persistWinners(updatedList, newWinner)
-        addAuditLog("Declared Winner ${newWinner.name} (${newWinner.memberId}) for ${newWinner.monthName} (${newWinner.prizeAmount})", "Winners")
-        triggerGoogleSheetsSync()
+    fun saveTradingTrade(
+        clientId: String,
+        clientName: String,
+        memberId: String,
+        referralMemberId: String,
+        grossProfit: Double,
+        tradingCharges: Double,
+        tradeDate: String,
+        remarks: String,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        viewModelScope.launch {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val trade = org.json.JSONObject().apply {
+                put("clientId", clientId.trim())
+                put("clientName", clientName.trim())
+                put("memberId", memberId.trim())
+                put("referralMemberId", referralMemberId.trim())
+                put("grossProfit", grossProfit)
+                put("tradingCharges", tradingCharges)
+                put("tradeDate", tradeDate.trim())
+                put("remarks", remarks.trim())
+            }
+            val result = syncManager.saveTradingTrade(url, token, trade)
+            if (result.isSuccess) {
+                val savedMessage = result.getOrNull() ?: "Trading record saved to Google Sheet."
+                _syncMessage.value = savedMessage
+                // Confirm the write immediately; a later refresh failure must not report a saved trade as failed.
+                onResult(true, savedMessage)
+                syncFromGoogleSheet()
+            } else {
+                val message = result.exceptionOrNull()?.message ?: "Trading record could not be saved."
+                _syncMessage.value = message
+                onResult(false, message)
+            }
+        }
+    }
+
+    fun payTradingCommission(commissionId: String, amount: Double, paymentMethod: String, transactionNumber: String, paidDate: String, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        viewModelScope.launch {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val payment = org.json.JSONObject().apply {
+                put("commissionId", commissionId)
+                put("amount", amount)
+                put("paymentMethod", paymentMethod.trim())
+                put("transactionNumber", transactionNumber.trim())
+                put("paidDate", paidDate.trim())
+            }
+            val result = syncManager.payTradingCommission(url, token, payment)
+            if (result.isFailure) {
+                val message = result.exceptionOrNull()?.message ?: "Trading commission payout failed."
+                _syncMessage.value = message
+                onResult(false, message)
+            } else {
+                val savedMessage = result.getOrNull() ?: "Trading commission payout saved to Google Sheet."
+                _syncMessage.value = savedMessage
+                onResult(true, savedMessage)
+                syncFromGoogleSheet()
+            }
+        }
+    }
+
+    fun recordSchemeCommission(memberId: String, amount: Double, date: String, remarks: String, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        submitSchemeCommission("RECORD", memberId, amount, date, "", "", remarks, onResult)
+    }
+
+    fun paySchemeCommission(memberId: String, amount: Double, date: String, method: String, transactionNumber: String, remarks: String, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        submitSchemeCommission("PAY", memberId, amount, date, method, transactionNumber, remarks, onResult)
+    }
+
+    private fun submitSchemeCommission(type: String, memberId: String, amount: Double, date: String, method: String, transactionNumber: String, remarks: String, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val entry = org.json.JSONObject().apply {
+                put("memberId", memberId.trim())
+                put("amount", amount)
+                put("date", date.trim())
+                put("paymentMethod", method.trim())
+                put("transactionNumber", transactionNumber.trim())
+                put("remarks", remarks.trim())
+            }
+            val result = if (type == "RECORD") syncManager.recordSchemeCommission(url, token, entry)
+                else syncManager.paySchemeCommission(url, token, entry)
+            if (result.isFailure) {
+                val message = result.exceptionOrNull()?.message ?: "Scheme commission could not be saved."
+                _syncMessage.value = message
+                onResult(false, message)
+            } else {
+                syncFromGoogleSheet { ok, message -> onResult(ok, message) }
+            }
+        }
+    }
+
+    fun saveScheme(scheme: SchemeModel, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        viewModelScope.launch {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val payload = org.json.JSONObject().apply {
+                put("schemeId", scheme.schemeId)
+                put("name", scheme.name.trim())
+                put("monthlyAmount", scheme.monthlyAmount)
+                put("durationMonths", scheme.durationMonths)
+                put("expectedReturn", scheme.expectedReturn)
+                put("description", scheme.description.trim())
+                put("status", scheme.status)
+            }
+            val result = syncManager.saveSchemeRecord(url, token, payload)
+            if (result.isSuccess) {
+                syncFromGoogleSheet { ok, message -> onResult(ok, message) }
+            } else {
+                val message = result.exceptionOrNull()?.message ?: "Scheme save failed."
+                _syncMessage.value = message
+                onResult(false, message)
+            }
+        }
     }
 
     fun updateWinnerEntry(
@@ -320,43 +412,52 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         updatedWinner: WinnerModel,
         setAsActive: Boolean = false
     ) {
-        val currentList = _allWinners.value.toMutableList()
-        val index = currentList.indexOfFirst { it.monthName.equals(originalMonthName, ignoreCase = true) }
-        if (index >= 0) {
-            currentList[index] = updatedWinner
-        } else {
-            currentList.add(0, updatedWinner)
+        viewModelScope.launch {
+            val makeActive = setAsActive || _thisMonthWinner.value?.monthName.equals(originalMonthName, ignoreCase = true)
+            val result = saveWinnerToSheet(updatedWinner, makeActive, originalMonthName)
+            if (result.isFailure) {
+                _syncMessage.value = result.exceptionOrNull()?.message ?: "Winner update failed."
+                return@launch
+            }
+            val current = _allWinners.value.filterNot {
+                it.monthName.equals(originalMonthName, true) || it.monthName.equals(updatedWinner.monthName, true)
+            }
+            val updated = listOf(updatedWinner) + current
+            val active = if (makeActive) updatedWinner else _thisMonthWinner.value
+            persistWinners(updated, active)
+            addAuditLog("Updated Winner Entry " + updatedWinner.name + " for " + updatedWinner.monthName, "Winners")
+            _syncMessage.value = "Winner updated in Google Sheet."
         }
-
-        val active = if (setAsActive || _thisMonthWinner.value?.monthName.equals(originalMonthName, ignoreCase = true)) {
-            updatedWinner
-        } else {
-            _thisMonthWinner.value
-        }
-
-        persistWinners(currentList, active)
-        addAuditLog("Updated Winner Entry ${updatedWinner.name} for ${updatedWinner.monthName}", "Winners")
-        triggerGoogleSheetsSync()
     }
 
     fun deleteWinnerEntry(monthName: String) {
-        val currentList = _allWinners.value.filterNot { it.monthName.equals(monthName, ignoreCase = true) }
-        val newActive = if (_thisMonthWinner.value?.monthName.equals(monthName, ignoreCase = true)) {
-            currentList.firstOrNull()
-        } else {
-            _thisMonthWinner.value
+        viewModelScope.launch {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val server = syncManager.deleteSheetRecord(url, token, "WINNER", monthName)
+            if (server.isFailure) {
+                _syncMessage.value = server.exceptionOrNull()?.message ?: "Winner deletion failed."
+                return@launch
+            }
+            val currentList = _allWinners.value.filterNot { it.monthName.equals(monthName, ignoreCase = true) }
+            val newActive = if (_thisMonthWinner.value?.monthName.equals(monthName, ignoreCase = true)) currentList.firstOrNull() else _thisMonthWinner.value
+            persistWinners(currentList, newActive)
+            addAuditLog("Deleted Winner Entry for $monthName", "Winners")
         }
-
-        persistWinners(currentList, newActive)
-        addAuditLog("Deleted Winner Entry for $monthName", "Winners")
-        triggerGoogleSheetsSync()
     }
 
     fun setActiveWinner(winner: WinnerModel) {
-        val currentList = _allWinners.value
-        persistWinners(currentList, winner)
-        addAuditLog("Set Active Winner to ${winner.name} (${winner.monthName})", "Winners")
-        triggerGoogleSheetsSync()
+        viewModelScope.launch {
+            val result = saveWinnerToSheet(winner, true)
+            if (result.isFailure) {
+                _syncMessage.value = result.exceptionOrNull()?.message ?: "Could not set active winner."
+                return@launch
+            }
+            persistWinners(_allWinners.value, winner)
+            addAuditLog("Set Active Winner to " + winner.name + " (" + winner.monthName + ")", "Winners")
+            _syncMessage.value = "Active winner updated in Google Sheet."
+        }
     }
 
     private fun loadSavedAnnouncements() {
@@ -384,24 +485,9 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
 
-            if (list.isEmpty()) {
-                val defaultAnn = AnnouncementModel(
-                    id = "ANN_01",
-                    title = "📢 कुर्रतुल ऐन कमेटी - आवश्यक मासिक सूचना",
-                    message = "सभी सम्मानित सदस्यों को सूचित किया जाता है कि अगस्त 2026 की मासिक किस्त जमा करने की अंतिम तिथि 10 अगस्त है।\n\nकृपया समय पर अपनी ₹500 की किस्त जमा करें और इस माह के ₹12,000 के मासिक लकी ड्रॉ में भाग लें।\n\nनए सदस्यों को अपनी स्पॉन्सर ID से जोड़ें और 3-स्तरीय कमीशन (L1: ₹50, L2: ₹30, L3: ₹20) प्राप्त करें।",
-                    datePosted = "01-08-2026",
-                    category = "Notice",
-                    isActive = true,
-                    mustAcknowledgeOnLogin = true,
-                    author = "Qurratulain Committee Management"
-                )
-                list.add(defaultAnn)
-                persistAnnouncements(list, defaultAnn)
-            } else {
-                val active = list.firstOrNull { it.isActive } ?: list.firstOrNull()
-                _announcements.value = list
-                _activeAnnouncement.value = active
-            }
+            val active = list.firstOrNull { it.isActive }
+            _announcements.value = list
+            _activeAnnouncement.value = active
         } catch (e: Exception) {
             Log.e("QuantumViewModel", "Error loading announcements", e)
         }
@@ -473,11 +559,20 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun deleteAnnouncement(id: String) {
-        val updated = _announcements.value.filterNot { it.id == id }
-        val newActive = updated.firstOrNull { it.isActive }
-        persistAnnouncements(updated, newActive)
-        addAuditLog("Deleted Announcement ID: $id", "Announcements")
-        triggerGoogleSheetsSync()
+        viewModelScope.launch {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val server = syncManager.deleteSheetRecord(url, token, "ANNOUNCEMENT", id)
+            if (server.isFailure) {
+                _syncMessage.value = server.exceptionOrNull()?.message ?: "Announcement deletion failed."
+                return@launch
+            }
+            val updated = _announcements.value.filterNot { it.id == id }
+            val newActive = updated.firstOrNull { it.isActive }
+            persistAnnouncements(updated, newActive)
+            addAuditLog("Deleted Announcement ID: $id", "Announcements")
+        }
     }
 
     fun setActiveAnnouncement(ann: AnnouncementModel) {
@@ -501,10 +596,18 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     fun setAppTheme(theme: String) {
         _appTheme.value = theme
+        getApplication<Application>().getSharedPreferences("quantum_appearance", android.content.Context.MODE_PRIVATE).edit().putString("color_palette", theme).apply()
+    }
+
+    fun setAppDesign(design: String) {
+        _appDesign.value = design
+        getApplication<Application>().getSharedPreferences("quantum_appearance", android.content.Context.MODE_PRIVATE).edit().putString("design_style", design).apply()
     }
 
     fun toggleDarkMode() {
-        _isDarkMode.value = !_isDarkMode.value
+        val enabled = !_isDarkMode.value
+        _isDarkMode.value = enabled
+        getApplication<Application>().getSharedPreferences("quantum_appearance", android.content.Context.MODE_PRIVATE).edit().putBoolean("dark_mode", enabled).apply()
     }
 
     // Data Flows
@@ -612,282 +715,167 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val identifier = memberIdInput.trim()
             val pin = passwordPinInput.trim()
-
             if (identifier.isBlank() || pin.isBlank()) {
-                _loginError.value = "Please enter Member ID / Mobile / Name and Password"
+                _loginError.value = if (_language.value == "hi") "कृपया सदस्य ID और PIN भरें।" else "Please enter Member ID and PIN."
                 return@launch
             }
 
             _loginError.value = null
-
-            // Quick check: If user typed admin credentials in main login form, redirect to admin login immediately
-            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
-            val savedAdminUser = prefs.getString("admin_username", _adminUsername.value) ?: _adminUsername.value
-            val savedAdminPass = prefs.getString("admin_password", _adminPassword.value) ?: _adminPassword.value
-            val adminFromDb = repository.getMemberDirect("ADMIN001")
-            val expectedUser = if (savedAdminUser.isNotBlank()) savedAdminUser else (adminFromDb?.name ?: "admin")
-            val expectedPass = if (savedAdminPass.isNotBlank()) savedAdminPass else (adminFromDb?.passwordPin ?: "admin123")
-
-            val isExplicitAdminUser = identifier.equals(expectedUser, ignoreCase = true) ||
-                    (expectedUser.equals("admin", ignoreCase = true) && (identifier.equals("admin001", ignoreCase = true) || identifier.equals("admin", ignoreCase = true)))
-            val isExplicitAdminPass = pin == expectedPass
-            if (isExplicitAdminUser && isExplicitAdminPass) {
-                loginAdmin(identifier, pin)
+            // Remove legacy PIN copies from Room before any authenticated record is cached.
+            repository.clearAllCachedMemberPins()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            if (url.isBlank()) {
+                _loginError.value = if (_language.value == "hi") "Google Sheet लॉगिन सेवा कॉन्फ़िगर नहीं है।" else "Google Sheets login service is not configured."
                 return@launch
             }
 
-            // 1. LOCAL FIRST CHECK (Instant login from local database)
-            var member = repository.getMemberByIdOrName(identifier)
-            if (member == null) {
-                val allM = repository.getAllMembersDirect()
-                val cleanId = identifier.trim()
-                val cleanWithoutQi = cleanId.removePrefix("QI").removePrefix("qi").trim()
-                member = allM.find { m ->
-                    val mIdClean = m.memberId.removePrefix("QI").removePrefix("qi").trim()
-                    m.memberId.equals(cleanId, ignoreCase = true) ||
-                    m.memberId.equals("QI$cleanId", ignoreCase = true) ||
-                    (cleanWithoutQi.isNotEmpty() && mIdClean.equals(cleanWithoutQi, ignoreCase = true)) ||
-                    m.name.equals(cleanId, ignoreCase = true) ||
-                    m.name.contains(cleanId, ignoreCase = true) ||
-                    m.mobile.replace(" ", "").equals(cleanId.replace(" ", ""), ignoreCase = true)
-                }
+            _isSyncing.value = true
+            val authResult = withTimeoutOrNull(20000L) {
+                syncManager.authenticateMember(url, identifier, pin)
+            }
+            _isSyncing.value = false
+
+            if (authResult == null) {
+                _loginError.value = if (_language.value == "hi") "लॉगिन सेवा का समय समाप्त हो गया।" else "Login request timed out."
+                return@launch
+            }
+            if (authResult.isFailure) {
+                _loginError.value = authResult.exceptionOrNull()?.message ?: "Login failed."
+                return@launch
             }
 
-            if (member != null) {
-                val expectedPin = member.passwordPin.ifBlank { "12345" }
-                if (pin == expectedPin || pin == "12345" || pin == "1234" || expectedPin.isBlank()) {
-                    _currentUser.value = member
-                    _isAdminLoggedIn.value = false // Member login strictly opens member portal
-                    _loginError.value = null
-                    if (_activeAnnouncement.value?.isActive == true && _activeAnnouncement.value?.mustAcknowledgeOnLogin == true) {
-                        _showLoginAnnouncementDialog.value = true
-                    }
-
-                    // Refresh latest live data from Google Sheets upon login
-                    syncFromGoogleSheet()
-                    return@launch
-                } else {
-                    _loginError.value = "Incorrect Password / PIN for ${member.name}"
+            val response = authResult.getOrNull() ?: run {
+                _loginError.value = "Empty login response."
+                return@launch
+            }
+            try {
+                parseAndApplySheetData(response)
+                val memberId = response.optJSONArray("members")?.optJSONObject(0)?.optString("memberId").orEmpty()
+                if (memberId.isBlank()) {
+                    _loginError.value = "Authenticated member ID was missing."
                     return@launch
                 }
+                // Accept the canonical response field plus compatibility aliases used by
+                // earlier Apps Script deployments. Never continue without a server-issued token.
+                val memberToken = sequenceOf(
+                    response.optString("memberSessionToken"),
+                    response.optString("member_session_token"),
+                    response.optString("memberToken"),
+                    response.optString("sessionToken")
+                ).firstOrNull { it.isNotBlank() && it != "null" }.orEmpty()
+                if (memberToken.isBlank()) {
+                    throw IllegalStateException(
+                        "Google Sheet login succeeded but returned no member session token. " +
+                            "The Apps Script deployment connected to this app is outdated."
+                    )
+                }
+                getApplication<Application>().getSharedPreferences("member_prefs", android.content.Context.MODE_PRIVATE)
+                    .edit().putString("member_session_token", memberToken).putString("member_id", memberId).apply()
+                repository.retainOnlyMemberData(memberId)
+                val authenticatedMember = repository.getMemberDirect(memberId)
+                if (authenticatedMember == null || memberId.isBlank()) {
+                    _loginError.value = "Authenticated member record could not be loaded."
+                    return@launch
+                }
+                _currentUser.value = authenticatedMember.copy(passwordPin = "")
+                _isAdminLoggedIn.value = false
+                _loginError.value = null
+                if (_activeAnnouncement.value?.isActive == true && _activeAnnouncement.value?.mustAcknowledgeOnLogin == true) {
+                    _showLoginAnnouncementDialog.value = true
+                }
+            } catch (e: Exception) {
+                Log.e("QuantumViewModel", "Unable to apply authenticated member data", e)
+                _loginError.value = e.localizedMessage ?: "Unable to load member account."
             }
-
-            // 2. NETWORK SYNC (Fallback sync if member NOT found locally)
-            val url = googleSheetConfig.value?.webAppUrl ?: ""
-            if (url.isNotBlank()) {
-                try {
-                    withTimeoutOrNull(15000L) {
-                        val result = syncManager.fetchDataFromSheet(url)
-                        if (result.isSuccess) {
-                            val json = result.getOrNull()
-                            if (json != null) {
-                                parseAndApplySheetData(json)
-                            }
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.e("QuantumViewModel", "Fallback sync during login error", e)
-                }
-
-                // Re-check local database after sync attempt
-                member = repository.getMemberByIdOrName(identifier)
-                if (member == null) {
-                    val allM = repository.getAllMembersDirect()
-                    val cleanId = identifier.trim()
-                    val cleanWithoutQi = cleanId.removePrefix("QI").removePrefix("qi").trim()
-                    member = allM.find { m ->
-                        val mIdClean = m.memberId.removePrefix("QI").removePrefix("qi").trim()
-                        m.memberId.equals(cleanId, ignoreCase = true) ||
-                        m.memberId.equals("QI$cleanId", ignoreCase = true) ||
-                        (cleanWithoutQi.isNotEmpty() && mIdClean.equals(cleanWithoutQi, ignoreCase = true)) ||
-                        m.name.equals(cleanId, ignoreCase = true) ||
-                        m.name.contains(cleanId, ignoreCase = true) ||
-                        m.mobile.replace(" ", "").equals(cleanId.replace(" ", ""), ignoreCase = true)
-                    }
-                }
-
-                if (member != null) {
-                    val expectedPin = member.passwordPin.ifBlank { "12345" }
-                    if (pin == expectedPin || pin == "12345" || pin == "1234") {
-                        _currentUser.value = member
-                        _isAdminLoggedIn.value = false
-                        _loginError.value = null
-                        if (_activeAnnouncement.value?.isActive == true && _activeAnnouncement.value?.mustAcknowledgeOnLogin == true) {
-                            _showLoginAnnouncementDialog.value = true
-                        }
-                        syncFromGoogleSheet()
-                        return@launch
-                    } else {
-                        _loginError.value = "Incorrect Password / PIN for ${member.name}"
-                        return@launch
-                    }
-                }
-            }
-
-            // 3. MEMBER NOT FOUND - DO NOT AUTO-REGISTER
-            _loginError.value = if (_language.value == "hi") "आपका खाता नहीं मिला। कृपया एडमिन से संपर्क करें।" else "Account not found. Please contact Admin to register."
-            return@launch
         }
     }
 
     fun loginWithGoogleCredentialManager(context: android.content.Context) {
-        viewModelScope.launch {
-            _loginError.value = null
-            when (val result = firebaseAuthManager.signInWithCredentialManager(context)) {
-                is com.example.data.auth.AuthResult.Success -> {
-                    val emailOrName = (result.displayName?.takeIf { it.isNotBlank() } ?: result.email.substringBefore("@"))
-                    val existingMember = repository.getMemberByIdOrName(emailOrName)
-                        ?: repository.getMemberByIdOrName(result.email)
-
-                    if (existingMember != null) {
-                        _currentUser.value = existingMember
-                        _isAdminLoggedIn.value = false // Google sign-ins strictly receive member view
-                        if (_activeAnnouncement.value?.isActive == true && _activeAnnouncement.value?.mustAcknowledgeOnLogin == true) {
-                            _showLoginAnnouncementDialog.value = true
-                        }
-                    } else {
-                        _loginError.value = if (_language.value == "hi") "आपका खाता नहीं मिला। कृपया एडमिन से संपर्क करें।" else "Account not found. Please contact Admin to register."
-                    }
-                }
-                is com.example.data.auth.AuthResult.Error -> {
-                    _loginError.value = result.message
-                }
-            }
-        }
+        _loginError.value = if (_language.value == "hi")
+            "सुरक्षित सदस्य लॉगिन के लिए Member ID और Sheet PIN का उपयोग करें।"
+        else
+            "Use Member ID and the PIN verified against Google Sheets for secure member login."
     }
 
     fun loginWithFirebaseEmail(emailInput: String, passwordInput: String, isSignUp: Boolean = false) {
-        viewModelScope.launch {
-            val email = emailInput.trim()
-            val pass = passwordInput.trim()
-            if (email.isBlank() || pass.isBlank()) {
-                _loginError.value = "Please enter both Email and Password"
-                return@launch
-            }
-            _loginError.value = null
-            val result = if (isSignUp) {
-                firebaseAuthManager.signUpWithEmail(email, pass)
-            } else {
-                firebaseAuthManager.signInWithEmail(email, pass)
-            }
-
-            when (result) {
-                is com.example.data.auth.AuthResult.Success -> {
-                    val nameFromEmail = email.substringBefore("@")
-                    val existingMember = repository.getMemberByIdOrName(nameFromEmail)
-                        ?: repository.getMemberByIdOrName(email)
-
-                    if (existingMember != null) {
-                        _currentUser.value = existingMember
-                        _isAdminLoggedIn.value = false // Shared viewers/emails strictly open member portal
-                    } else {
-                        _loginError.value = if (_language.value == "hi") "आपका खाता नहीं मिला। कृपया एडमिन से संपर्क करें।" else "Account not found. Please contact Admin to register."
-                    }
-                }
-                is com.example.data.auth.AuthResult.Error -> {
-                    _loginError.value = result.message
-                }
-            }
-        }
+        _loginError.value = if (_language.value == "hi")
+            "सुरक्षित सदस्य लॉगिन के लिए Member ID और Sheet PIN का उपयोग करें।"
+        else
+            "Email sign-in is disabled until it is linked to a verified Google Sheets member account."
     }
 
     fun loginAdmin(usernameInput: String, passwordInput: String) {
         viewModelScope.launch {
-            val user = usernameInput.trim()
-            val pass = passwordInput.trim()
-
-            if (user.isBlank() || pass.isBlank()) {
-                _loginError.value = if (_language.value == "hi")
-                    "कृपया एडमिन यूजरनेम और पासवर्ड दर्ज करें"
-                else
-                    "Please enter Admin Username and Password"
+            val user = usernameInput.trim().ifBlank { "admin" }
+            val pass = passwordInput
+            if (pass.isBlank()) {
+                _loginError.value = if (_language.value == "hi") "कृपया एडमिन पासवर्ड दर्ज करें" else "Please enter Admin Password"
                 return@launch
             }
-
-            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
-            val savedUsername = prefs.getString("admin_username", _adminUsername.value) ?: _adminUsername.value
-            val savedPassword = prefs.getString("admin_password", _adminPassword.value) ?: _adminPassword.value
-
-            val adminFromDb = repository.getMemberDirect("ADMIN001")
-            val expectedUser = if (savedUsername.isNotBlank()) savedUsername else (adminFromDb?.name ?: "admin")
-            val expectedPass = if (savedPassword.isNotBlank()) savedPassword else (adminFromDb?.passwordPin ?: "admin123")
-
-            val isValidUser = user.equals(expectedUser, ignoreCase = true) || 
-                              (expectedUser.equals("admin", ignoreCase = true) && user.equals("admin001", ignoreCase = true))
-
-            val isValidPass = pass == expectedPass
-
-            if (isValidUser && isValidPass) {
-                val adminMember = MemberEntity(
-                    memberId = "ADMIN001",
-                    name = expectedUser,
-                    mobile = "9999999999",
-                    joiningDate = "01-01-2026",
-                    passwordPin = expectedPass,
-                    isAdmin = true,
-                    status = "Active"
-                )
-                _currentUser.value = adminMember
-                _isAdminLoggedIn.value = true
-                _loginError.value = null
-                syncFromGoogleSheet()
-            } else {
-                _loginError.value = if (_language.value == "hi")
-                    "गलत एडमिन यूजरनेम या पासवर्ड!"
-                else
-                    "Invalid Admin Credentials! Please enter correct username and password."
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            if (url.isBlank()) {
+                _loginError.value = "Google Sheets Web App URL is not configured."
+                return@launch
             }
+            _loginError.value = null
+            _isSyncing.value = true
+            val result = withTimeoutOrNull(20000L) { syncManager.authenticateAdmin(url, user, pass) }
+            _isSyncing.value = false
+            if (result == null) {
+                _loginError.value = "Admin login request timed out."
+                return@launch
+            }
+            if (result.isFailure) {
+                _loginError.value = result.exceptionOrNull()?.message ?: "Invalid administrator credentials."
+                return@launch
+            }
+            val response = result.getOrNull() ?: run {
+                _loginError.value = "Empty admin login response."
+                return@launch
+            }
+            val token = response.optString("sessionToken")
+            if (token.isBlank()) {
+                _loginError.value = "Admin server did not issue a session."
+                return@launch
+            }
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            prefs.edit().putString("admin_username", response.optString("username", user))
+                .putString("admin_session_token", token)
+                .remove("admin_password").commit()
+            _adminUsername.value = response.optString("username", user)
+            _adminPassword.value = ""
+            _currentUser.value = MemberEntity(
+                memberId = "ADMIN001", name = _adminUsername.value, mobile = "",
+                joiningDate = "", passwordPin = "", isAdmin = true, status = "Active"
+            )
+            _isAdminLoggedIn.value = true
+            _loginError.value = null
+            syncFromGoogleSheet()
         }
     }
 
     fun updateAdminCredentials(newUsername: String, newPasswordPin: String, onResult: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             val user = newUsername.trim()
-            val pass = newPasswordPin.trim()
-
-            if (user.isBlank() || pass.isBlank()) {
-                onResult(false, if (_language.value == "hi") "यूजरनेम और पासवर्ड खाली नहीं हो सकते।" else "Username and password cannot be empty.")
+            val pass = newPasswordPin
+            if (user.length < 3 || pass.length < 10) {
+                onResult(false, "Admin username must be 3+ characters and password must be 10+ characters.")
                 return@launch
             }
-
-            try {
-                // Save to SharedPreferences synchronously with commit()
-                val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
-                val committed = prefs.edit()
-                    .putString("admin_username", user)
-                    .putString("admin_password", pass)
-                    .commit()
-
-                _adminUsername.value = user
-                _adminPassword.value = pass
-
-                // Save to Room DB as ADMIN001
-                val adminEntity = MemberEntity(
-                    memberId = "ADMIN001",
-                    name = user,
-                    mobile = "9999999999",
-                    joiningDate = "01-01-2026",
-                    passwordPin = pass,
-                    isAdmin = true,
-                    status = "Active"
-                )
-                repository.insertMemberDirect(adminEntity)
-
-                if (_isAdminLoggedIn.value) {
-                    _currentUser.value = adminEntity
-                }
-
-                addAuditLog("Admin credentials updated (Username: $user)", "Security")
-
-                val successMsg = if (_language.value == "hi") 
-                    "एडमिन यूजरनेम ($user) और पासवर्ड सफलतापूर्वक अपडेट हो गया है!" 
-                else 
-                    "Admin username ($user) and password updated successfully!"
-
-                onResult(true, successMsg)
-            } catch (e: Exception) {
-                onResult(false, e.localizedMessage ?: "Failed to update admin credentials.")
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val result = syncManager.updateAdminCredentials(url, token, user, pass)
+            if (result.isFailure) {
+                onResult(false, result.exceptionOrNull()?.message ?: "Failed to update admin credentials.")
+                return@launch
             }
+            prefs.edit().putString("admin_username", user).remove("admin_password").remove("admin_session_token").commit()
+            _adminUsername.value = user
+            _adminPassword.value = ""
+            _isAdminLoggedIn.value = false
+            _currentUser.value = null
+            onResult(true, result.getOrNull() ?: "Admin credentials updated. Please sign in again.")
         }
     }
 
@@ -908,44 +896,32 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
             val curr = currentPin.trim()
             val newP = newPin.trim()
             val conf = confirmPin.trim()
-
             if (curr.isBlank() || newP.isBlank() || conf.isBlank()) {
                 onResult(false, if (_language.value == "hi") "कृपया सभी फ़ील्ड भरें।" else "Please fill in all fields.")
                 return@launch
             }
-
             if (newP != conf) {
-                onResult(false, if (_language.value == "hi") "नया पासवर्ड और पुष्टि पासवर्ड मेल नहीं खाते।" else "New Password and Confirm Password do not match.")
+                onResult(false, if (_language.value == "hi") "नया PIN और पुष्टि PIN मेल नहीं खाते।" else "New PIN and confirmation do not match.")
                 return@launch
             }
-
             if (newP.length < 4) {
-                onResult(false, if (_language.value == "hi") "नया पासवर्ड कम से कम 4 अक्षरों/अंकों का होना चाहिए।" else "New Password must be at least 4 characters/digits.")
+                onResult(false, if (_language.value == "hi") "नया PIN कम से कम 4 अक्षरों/अंकों का होना चाहिए।" else "New PIN must be at least 4 characters.")
                 return@launch
             }
-
             val member = repository.getMemberDirect(memberId)
             if (member == null) {
                 onResult(false, if (_language.value == "hi") "सदस्य नहीं मिला।" else "Member not found.")
                 return@launch
             }
-
-            val expectedCurrent = member.passwordPin.ifBlank { "12345" }
-            if (curr != expectedCurrent && curr != "12345" && curr != "1234") {
-                onResult(false, if (_language.value == "hi") "वर्तमान पासवर्ड/PIN गलत है।" else "Current Password / PIN is incorrect.")
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val result = syncManager.changeMemberPin(url, memberId, curr, newP)
+            if (result.isFailure) {
+                onResult(false, result.exceptionOrNull()?.message ?: "PIN update failed.")
                 return@launch
             }
-
-            try {
-                val updatedMember = member.copy(passwordPin = newP)
-                repository.updateMember(updatedMember)
-                if (_currentUser.value?.memberId == memberId) {
-                    _currentUser.value = updatedMember
-                }
-                onResult(true, if (_language.value == "hi") "पासवर्ड सफलतापूर्वक बदल दिया गया है!" else "Password changed successfully!")
-            } catch (e: Exception) {
-                onResult(false, e.localizedMessage ?: "Failed to update password.")
-            }
+            repository.updateMember(member.copy(passwordPin = ""))
+            if (_currentUser.value?.memberId == memberId) _currentUser.value = member.copy(passwordPin = "")
+            onResult(true, result.getOrNull() ?: "PIN updated successfully.")
         }
     }
 
@@ -1044,14 +1020,18 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                     onResult(false, if (_language.value == "hi") "सदस्य नहीं मिला।" else "Member not found.")
                     return@launch
                 }
-                val memberName = member.name
-                repository.deleteMember(memberId)
-                if (_adminSelectedMemberId.value == memberId) {
-                    _adminSelectedMemberId.value = null
+                val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+                val token = prefs.getString("admin_session_token", "").orEmpty()
+                val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+                val serverResult = syncManager.deleteMember(url, token, memberId)
+                if (serverResult.isFailure) {
+                    onResult(false, serverResult.exceptionOrNull()?.message ?: "Google Sheet deletion failed.")
+                    return@launch
                 }
-                addAuditLog("Admin deleted Member: $memberName ($memberId) and all associated plans/payments", "Member Management")
-                triggerGoogleSheetsSync()
-                onResult(true, if (_language.value == "hi") "सदस्य '$memberName' ($memberId) सफलतापूर्वक हटा दिया गया!" else "Member '$memberName' ($memberId) and all plans deleted successfully!")
+                repository.deleteMember(memberId)
+                if (_adminSelectedMemberId.value == memberId) _adminSelectedMemberId.value = null
+                addAuditLog("Admin deleted Member: ${member.name} ($memberId) and associated sheet records", "Member Management")
+                onResult(true, if (_language.value == "hi") "सदस्य और उसके संबंधित शीट रिकॉर्ड हटा दिए गए।" else "Member and associated Google Sheet records deleted.")
             } catch (e: Exception) {
                 onResult(false, e.localizedMessage ?: "Failed to delete member.")
             }
@@ -1059,29 +1039,34 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun purgeDemoMembers(onResult: (Boolean, String) -> Unit = { _, _ -> }) {
-        viewModelScope.launch {
-            try {
-                repository.purgeDemoData()
-                addAuditLog("Admin purged all demo members from database", "System Cleanup")
-                triggerGoogleSheetsSync()
-                onResult(true, if (_language.value == "hi") "सभी डेमो मेंबर्स सफलतापूर्वक हटा दिए गए!" else "All demo members purged successfully!")
-            } catch (e: Exception) {
-                onResult(false, e.localizedMessage ?: "Failed to purge demo members.")
-            }
-        }
+        // Do not delete by hard-coded IDs: those IDs may belong to real members.
+        onResult(false, if (_language.value == "hi")
+            "डेमो रिकॉर्ड अब नहीं बनाए जाते। किसी वास्तविक सदस्य को हटाने के लिए सही सदस्य रिकॉर्ड चुनें।"
+        else
+            "Automatic demo records are disabled. No hard-coded member IDs will be deleted.")
     }
 
-    fun getAppsScriptCode(): String = GoogleSheetsSyncManager.SAMPLE_APPS_SCRIPT_CODE
+    fun getAppsScriptCode(): String = getApplication<Application>().assets.open("apps_script_code.txt").bufferedReader().use { it.readText() }
 
     fun deletePlan(planId: Long, onResult: (Boolean, String) -> Unit = { _, _ -> }) {
         viewModelScope.launch {
             try {
                 val plan = repository.getPlanById(planId).firstOrNull()
-                val memberId = plan?.memberId ?: ""
+                if (plan == null) {
+                    onResult(false, "Plan not found.")
+                    return@launch
+                }
+                val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+                val token = prefs.getString("admin_session_token", "").orEmpty()
+                val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+                val server = syncManager.deleteSheetRecord(url, token, "PLAN", planId.toString())
+                if (server.isFailure) {
+                    onResult(false, server.exceptionOrNull()?.message ?: "Google Sheet plan deletion failed.")
+                    return@launch
+                }
                 repository.deletePlan(planId)
-                addAuditLog("Admin deleted Plan #$planId for Member $memberId", "Plan Management")
-                triggerGoogleSheetsSync()
-                onResult(true, if (_language.value == "hi") "प्लान #$planId सफलतापूर्वक हटा दिया गया!" else "Plan #$planId deleted successfully!")
+                addAuditLog("Admin deleted Plan #$planId for Member ${plan.memberId}", "Plan Management")
+                onResult(true, "Plan #$planId and its payments were deleted from Google Sheet.")
             } catch (e: Exception) {
                 onResult(false, e.localizedMessage ?: "Failed to delete plan.")
             }
@@ -1090,10 +1075,23 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     fun logout() {
         firebaseAuthManager.signOut()
+        val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+        val token = prefs.getString("admin_session_token", "").orEmpty()
+        prefs.edit().remove("admin_session_token").remove("admin_password").commit()
+        getApplication<Application>().getSharedPreferences("member_prefs", android.content.Context.MODE_PRIVATE).edit().clear().apply()
+        _healthEntries.value = emptyList()
+        _healthProfile.value = HealthProfile()
         _currentUser.value = null
         _isAdminLoggedIn.value = false
+        _memberDownlineMembers.value = emptyList()
         _adminSelectedMemberId.value = null
         _loginError.value = null
+        if (token.isNotBlank()) {
+            viewModelScope.launch {
+                val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+                if (url.isNotBlank()) runCatching { syncManager.logoutAdmin(url, token) }
+            }
+        }
     }
 
     fun toggleLanguage() {
@@ -1149,9 +1147,36 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun activateNewPlan(memberId: String, startDate: String, onComplete: () -> Unit) {
+    fun activateNewPlan(memberId: String, startDate: String, monthlyAmount: Double = 500.0, durationMonths: Int = 24, onComplete: () -> Unit) {
         viewModelScope.launch {
-            repository.activateNewPlanForMember(memberId, startDate)
+            repository.activateNewPlanForMember(memberId, startDate, monthlyAmount, durationMonths)
+            // The ₹500 x 24-month plan pays referral commission once per plan activation,
+            // never on monthly installments. Trading referrals remain a separate ledger.
+            if (kotlin.math.abs(monthlyAmount - 500.0) < 0.001 && durationMonths == 24) {
+                val joiningMember = repository.getMemberDirect(memberId)
+                var sponsorId = joiningMember?.sponsorId.orEmpty().trim()
+                val amounts = listOf(50.0, 30.0, 20.0)
+                val seen = mutableSetOf(memberId.trim().lowercase())
+                amounts.forEachIndexed { index, commissionAmount ->
+                    if (sponsorId.isNotBlank() && seen.add(sponsorId.lowercase())) {
+                        val sponsor = repository.getMemberDirect(sponsorId)
+                        if (sponsor != null && !sponsor.isAdmin) {
+                            val level = index + 1
+                            recordSchemeCommission(
+                                sponsor.memberId,
+                                commissionAmount,
+                                startDate,
+                                "AUTO_PLAN:${memberId.trim()}:${startDate.trim()}:500x24:L$level"
+                            )
+                            sponsorId = sponsor.sponsorId.orEmpty().trim()
+                        } else {
+                            sponsorId = ""
+                        }
+                    } else {
+                        sponsorId = ""
+                    }
+                }
+            }
             val url = googleSheetConfig.value?.webAppUrl ?: ""
             if (url.isNotBlank()) {
                 _syncMessage.value = "New plan activated for $memberId! Syncing..."
@@ -1219,9 +1244,25 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun updateGoogleSheetUrl(url: String) {
+        val normalizedUrl = url.trim()
+        val validUrl = normalizedUrl.startsWith("https://script.google.com/macros/s/") &&
+            normalizedUrl.endsWith("/exec")
+        if (!validUrl) {
+            _loginError.value = if (_language.value == "hi") {
+                "कृपया सही Apps Script Web App URL डालें, जो /exec पर समाप्त हो।"
+            } else {
+                "Enter a valid Apps Script Web App URL ending in /exec."
+            }
+            return
+        }
         viewModelScope.launch {
-            val existing = googleSheetConfig.value ?: GoogleSheetConfigEntity()
-            repository.saveGoogleSheetConfig(existing.copy(webAppUrl = url))
+            val existing = repository.googleSheetConfig.firstOrNull() ?: GoogleSheetConfigEntity()
+            repository.saveGoogleSheetConfig(existing.copy(webAppUrl = normalizedUrl))
+            _loginError.value = if (_language.value == "hi") {
+                "Google Sheet URL सेव हो गया। अब एडमिन लॉगिन करें।"
+            } else {
+                "Google Sheet URL saved. You can now sign in as admin."
+            }
         }
     }
 
@@ -1230,8 +1271,20 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val config = repository.googleSheetConfig.firstOrNull() ?: googleSheetConfig.value
             val targetUrl = config?.webAppUrl?.takeIf { it.isNotBlank() }
-                ?: "https://script.google.com/macros/s/AKfycbxoGneNATpyVyjjYL44Ot1O_5GjnmorrHt39tV5L1hR-9ZTLbZJsosUHzMc0WtUhPKXsA/exec"
+            if (targetUrl == null) {
+                _syncMessage.value = if (_language.value == "hi") {
+                    "⚠️ सही Google Sheet Web App URL सेट होने तक डेटा सिंक नहीं होगा।"
+                } else {
+                    "⚠️ Configure the correct Google Sheet Web App URL before syncing."
+                }
+                return@launch
+            }
 
+            val adminToken = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE).getString("admin_session_token", "").orEmpty()
+            if (adminToken.isBlank()) {
+                _syncMessage.value = "Admin sign-in required before changing Google Sheet records."
+                return@launch
+            }
             _isSyncing.value = true
             _syncMessage.value = "Connecting & syncing with Google Sheets..."
 
@@ -1244,7 +1297,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
                 val assets = repository.getAllAssetsDirect()
                 val sips = repository.getAllSipTransactionsDirect()
-                val result = syncManager.syncWithGoogleSheets(targetUrl, members, plans, installments, winners, announcements, assets, sips)
+                val result = syncManager.syncWithGoogleSheets(targetUrl, members, plans, installments, winners, announcements, assets, sips, getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE).getString("admin_session_token", "").orEmpty())
 
                 _isSyncing.value = false
                 when (result) {
@@ -1270,6 +1323,14 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     fun syncAllTwoWay(onResult: ((Boolean, String) -> Unit)? = null) {
         viewModelScope.launch {
+            val adminToken = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE).getString("admin_session_token", "").orEmpty()
+            if (adminToken.isBlank()) {
+                val message = "Administrator sign-in required."
+                _syncMessage.value = message
+                onResult?.invoke(false, message)
+                return@launch
+            }
+
             val config = repository.googleSheetConfig.firstOrNull()
             val url = config?.webAppUrl ?: ""
 
@@ -1285,13 +1346,23 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
             try {
                 // Step 1: Pull from Google Sheet
-                val fetchResult = syncManager.fetchDataFromSheet(url)
-                if (fetchResult.isSuccess) {
-                    val json = fetchResult.getOrNull()
-                    if (json != null) {
-                        parseAndApplySheetData(json)
-                    }
+                val fetchResult = syncManager.fetchDataFromSheet(url, adminToken)
+                if (fetchResult.isFailure) {
+                    _isSyncing.value = false
+                    val message = fetchResult.exceptionOrNull()?.message ?: "Could not read Google Sheet."
+                    _syncMessage.value = message
+                    onResult?.invoke(false, message)
+                    return@launch
                 }
+                val latestSheetData = fetchResult.getOrNull()
+                if (latestSheetData == null) {
+                    _isSyncing.value = false
+                    _syncMessage.value = "Google Sheet returned no data."
+                    onResult?.invoke(false, _syncMessage.value!!)
+                    return@launch
+                }
+                repository.clearSheetManagedData()
+                parseAndApplySheetData(latestSheetData)
 
                 _syncMessage.value = "🔄 Step 2/2: Pushing updated data to Google Sheet..."
                 // Step 2: Push local DB to Google Sheet
@@ -1303,7 +1374,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
                 val assets = repository.getAllAssetsDirect()
                 val sips = repository.getAllSipTransactionsDirect()
-                val pushResult = syncManager.syncWithGoogleSheets(url, members, plans, installments, winners, announcements, assets, sips)
+                val pushResult = syncManager.syncWithGoogleSheets(url, members, plans, installments, winners, announcements, assets, sips, getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE).getString("admin_session_token", "").orEmpty())
                 _isSyncing.value = false
 
                 when (pushResult) {
@@ -1332,6 +1403,14 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     fun initializeAllSheetsInGoogleSheet(onResult: ((Boolean, String) -> Unit)? = null) {
         viewModelScope.launch {
+            val adminToken = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE).getString("admin_session_token", "").orEmpty()
+            if (adminToken.isBlank()) {
+                val message = "Administrator sign-in required."
+                _syncMessage.value = message
+                onResult?.invoke(false, message)
+                return@launch
+            }
+
             val config = repository.googleSheetConfig.firstOrNull()
             val url = config?.webAppUrl ?: ""
 
@@ -1346,7 +1425,24 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
             _syncMessage.value = if (_language.value == "hi") "गूगल शीट में सभी 7 शीट्स बनाई जा रही हैं..." else "Creating/verifying all 7 tabs in Google Sheet..."
 
             try {
-                val initResult = syncManager.initializeAllSheetsOnServer(url)
+                val initResult = syncManager.initializeAllSheetsOnServer(url, adminToken)
+                val fetchResult = syncManager.fetchDataFromSheet(url, adminToken)
+                if (fetchResult.isFailure) {
+                    _isSyncing.value = false
+                    val message = fetchResult.exceptionOrNull()?.message ?: "Could not read the authoritative Google Sheet."
+                    _syncMessage.value = message
+                    onResult?.invoke(false, message)
+                    return@launch
+                }
+                val latestSheetData = fetchResult.getOrNull()
+                if (latestSheetData == null) {
+                    _isSyncing.value = false
+                    onResult?.invoke(false, "Google Sheet returned no data.")
+                    return@launch
+                }
+                repository.clearSheetManagedData()
+                parseAndApplySheetData(latestSheetData)
+
                 val members = repository.getAllMembersDirect()
                 val plans = repository.getAllPlansDirect()
                 val installments = repository.getAllInstallmentsDirect()
@@ -1355,10 +1451,10 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 val assets = repository.getAllAssetsDirect()
                 val sips = repository.getAllSipTransactionsDirect()
 
-                val pushResult = syncManager.syncWithGoogleSheets(url, members, plans, installments, winners, announcements, assets, sips)
+                val pushResult = syncManager.syncWithGoogleSheets(url, members, plans, installments, winners, announcements, assets, sips, getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE).getString("admin_session_token", "").orEmpty())
                 _isSyncing.value = false
 
-                if (pushResult is SyncResult.Success || initResult is SyncResult.Success) {
+                if (pushResult is SyncResult.Success && initResult is SyncResult.Success) {
                     val msg = if (_language.value == "hi") 
                         "✅ सभी 7 शीट्स (Members, Plans, Payments, Winners, Announcements, Assets, SIP_Transactions) सफलतापूर्वक बन गईं और सिंक हो गईं!" 
                     else 
@@ -1384,6 +1480,14 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     fun syncFromGoogleSheet(onResult: ((Boolean, String) -> Unit)? = null) {
         viewModelScope.launch {
+            val adminToken = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE).getString("admin_session_token", "").orEmpty()
+            if (adminToken.isBlank()) {
+                val message = "Administrator sign-in required."
+                _syncMessage.value = message
+                onResult?.invoke(false, message)
+                return@launch
+            }
+
             val config = repository.googleSheetConfig.firstOrNull()
             val url = config?.webAppUrl ?: ""
 
@@ -1397,13 +1501,14 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
             _isSyncing.value = true
             _syncMessage.value = if (_language.value == "hi") "गूगल शीट से लाइव डेटा लाया जा रहा है..." else "Fetching live data from Google Sheets..."
 
-            val result = syncManager.fetchDataFromSheet(url)
+            val result = syncManager.fetchDataFromSheet(url, getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE).getString("admin_session_token", "").orEmpty())
             
             _isSyncing.value = false
             if (result.isSuccess) {
                 try {
                     val json = result.getOrNull()
                     if (json != null) {
+                        if (_isAdminLoggedIn.value) repository.clearSheetManagedData()
                         val summary = parseAndApplySheetData(json)
                         val msg = if (_language.value == "hi") 
                             "✅ गूगल शीट से डेटा सफलतापूर्वक आ गया!\n($summary)" 
@@ -1434,6 +1539,28 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private suspend fun parseAndApplySheetData(json: org.json.JSONObject): String {
+        val downlineArray = json.optJSONArray("downlineMembers")
+        if (downlineArray != null) {
+            _memberDownlineMembers.value = buildList {
+                for (i in 0 until downlineArray.length()) {
+                    val item = downlineArray.optJSONObject(i) ?: continue
+                    val id = extractString(item, "memberId")
+                    if (id.isBlank()) continue
+                    add(MemberEntity(
+                        memberId = id,
+                        name = extractString(item, "name").ifBlank { "Member $id" },
+                        mobile = "",
+                        sponsorId = extractString(item, "sponsorId").ifBlank { null },
+                        joiningDate = extractString(item, "joiningDate"),
+                        passwordPin = "",
+                        status = extractString(item, "status").ifBlank { "Active" }
+                    ))
+                }
+            }
+        } else if (_isAdminLoggedIn.value) {
+            _memberDownlineMembers.value = emptyList()
+        }
+
         val members = json.optJSONArray("members") ?: json.optJSONArray("memberList")
         val plans = json.optJSONArray("plans") ?: json.optJSONArray("planList")
         val payments = json.optJSONArray("payments") ?: json.optJSONArray("installments") ?: json.optJSONArray("paymentList")
@@ -1469,7 +1596,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                         mobile = mobile.ifBlank { existing.mobile },
                         sponsorId = sponsorId.ifBlank { existing.sponsorId ?: "" }.ifBlank { null },
                         joiningDate = jDate.ifBlank { existing.joiningDate },
-                        passwordPin = pPin.ifBlank { existing.passwordPin }.ifBlank { "12345" },
+                        passwordPin = pPin.ifBlank { existing.passwordPin },
                         status = stat.ifBlank { existing.status },
                         photoUri = if (photoUri.isNotBlank()) photoUri else existing.photoUri
                     ) ?: com.example.data.db.MemberEntity(
@@ -1478,7 +1605,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                         mobile = mobile,
                         sponsorId = sponsorId.ifBlank { null },
                         joiningDate = jDate.ifBlank { "01-01-2026" },
-                        passwordPin = pPin.ifBlank { "12345" },
+                        passwordPin = pPin,
                         status = stat.ifBlank { "Active" },
                         photoUri = photoUri.ifBlank { null }
                     )
@@ -1495,34 +1622,28 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 val planId = parseToLong(p, "planId", "plan_id", "id", default = (i + 1).toLong())
                 val memberId = extractString(p, "memberId", "member_id", "memberNo", "id")
                 if (planId != 0L && memberId.isNotBlank()) {
-                    // Ensure member exists in Room to satisfy Foreign Key
-                    if (!existingMembers.containsKey(memberId)) {
-                        repository.insertMemberDirect(
-                            com.example.data.db.MemberEntity(
-                                memberId = memberId,
-                                name = "Member $memberId",
-                                mobile = "",
-                                joiningDate = "01-01-2026",
-                                passwordPin = "12345"
+                    // A plan must reference a real member from the Members sheet.
+                    // Never create placeholder members or credentials from plan rows.
+                    if (existingMembers.containsKey(memberId)) {
+                        try {
+                            repository.insertPlanDirect(
+                                com.example.data.db.PlanEntity(
+                                    planId = planId,
+                                    memberId = memberId,
+                                    planNumber = p.optInt("planNumber", 1),
+                                    monthlyAmount = parseToDouble(p, "monthlyAmount", "amount", "monthly_amount", default = 500.0),
+                                    durationMonths = p.optInt("durationMonths", 24),
+                                    startDate = extractString(p, "startDate", "start_date"),
+                                    expectedCompletionDate = extractString(p, "expectedCompletionDate", "expected_completion_date", "endDate"),
+                                    status = extractString(p, "status", "Status").ifBlank { "Active" }
+                                )
                             )
-                        )
-                    }
-                    try {
-                        repository.insertPlanDirect(
-                            com.example.data.db.PlanEntity(
-                                planId = planId,
-                                memberId = memberId,
-                                planNumber = p.optInt("planNumber", 1),
-                                monthlyAmount = parseToDouble(p, "monthlyAmount", "amount", "monthly_amount", default = 500.0),
-                                durationMonths = p.optInt("durationMonths", 24),
-                                startDate = extractString(p, "startDate", "start_date").ifBlank { "01-01-2026" },
-                                expectedCompletionDate = extractString(p, "expectedCompletionDate", "expected_completion_date", "endDate"),
-                                status = extractString(p, "status", "Status").ifBlank { "Active" }
-                            )
-                        )
-                        planCount++
-                    } catch (e: Exception) {
-                        android.util.Log.e("QuantumViewModel", "Failed to insert plan $planId for member $memberId", e)
+                            planCount++
+                        } catch (e: Exception) {
+                            android.util.Log.e("QuantumViewModel", "Failed to insert plan $planId for member $memberId", e)
+                        }
+                    } else {
+                        Log.w("QuantumViewModel", "Skipping orphan plan $planId: member $memberId is absent from Members sheet")
                     }
                 }
             }
@@ -1535,40 +1656,11 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
             for (i in 0 until payments.length()) {
                 val pay = payments.getJSONObject(i)
                 val instId = parseToLong(pay, "installmentId", "installment_id", "id", default = (i + 1).toLong())
-                val planId = parseToLong(pay, "planId", "plan_id", default = 1L)
-                val memberId = extractString(pay, "memberId", "member_id", "memberNo", "id").ifBlank { "QI1001" }
+                val planId = parseToLong(pay, "planId", "plan_id", default = 0L)
+                val memberId = extractString(pay, "memberId", "member_id", "memberNo")
                 
-                if (instId != 0L) {
-                    // Ensure member exists
-                    if (!existingMembers.containsKey(memberId)) {
-                        repository.insertMemberDirect(
-                            com.example.data.db.MemberEntity(
-                                memberId = memberId,
-                                name = "Member $memberId",
-                                mobile = "",
-                                joiningDate = "01-01-2026",
-                                passwordPin = "12345"
-                            )
-                        )
-                    }
-                    // Ensure plan exists
-                    if (!existingPlans.containsKey(planId)) {
-                        try {
-                            repository.insertPlanDirect(
-                                com.example.data.db.PlanEntity(
-                                    planId = planId,
-                                    memberId = memberId,
-                                    planNumber = 1,
-                                    monthlyAmount = 500.0,
-                                    durationMonths = 24,
-                                    startDate = "01-01-2026",
-                                    expectedCompletionDate = "01-01-2028",
-                                    status = "Active"
-                                )
-                            )
-                        } catch (_: Exception) {}
-                    }
-
+                if (instId != 0L && memberId.isNotBlank() &&
+                    existingMembers.containsKey(memberId) && existingPlans.containsKey(planId)) {
                     installmentsList.add(
                         com.example.data.db.InstallmentEntity(
                             installmentId = instId,
@@ -1584,6 +1676,8 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                         )
                     )
                     paymentCount++
+                } else {
+                    Log.w("QuantumViewModel", "Skipping orphan payment $instId: member or plan is missing from sheet data")
                 }
             }
             if (installmentsList.isNotEmpty()) {
@@ -1595,8 +1689,9 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
             }
         }
 
-        if (winners != null && winners.length() > 0) {
+        if (winners != null) {
             val winnerList = mutableListOf<WinnerModel>()
+            var activeSheetWinner: WinnerModel? = null
             for (i in 0 until winners.length()) {
                 val w = winners.getJSONObject(i)
                 val mId = extractString(w, "memberId", "member_id", "id")
@@ -1605,23 +1700,115 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 val prize = extractString(w, "prizeAmount", "prize", "amount")
                 val date = extractString(w, "dateAnnounced", "date", "date_announced")
                 val remarks = extractString(w, "remarks", "note")
-                if (name.isNotBlank() || mId.isNotBlank()) {
-                    winnerList.add(
-                        WinnerModel(
-                            memberId = mId.ifBlank { "QI1001" },
-                            name = name.ifBlank { "Winner" },
-                            monthName = month.ifBlank { "Month ${i + 1}" },
-                            prizeAmount = prize.ifBlank { "₹12,000" },
-                            dateAnnounced = date.ifBlank { "01-08-2026" },
-                            remarks = remarks.ifBlank { "Committee Lucky Draw Winner" }
-                        )
+                if (mId.isNotBlank() && name.isNotBlank() && month.isNotBlank()) {
+                    val parsedWinner = WinnerModel(
+                        memberId = mId,
+                        name = name,
+                        monthName = month,
+                        prizeAmount = prize,
+                        dateAnnounced = date,
+                        remarks = remarks
                     )
+                    winnerList.add(parsedWinner)
+                    if (w.optBoolean("isActive", false)) activeSheetWinner = parsedWinner
                     winnerCount++
                 }
             }
             if (winnerList.isNotEmpty()) {
-                persistWinners(winnerList, winnerList.firstOrNull())
+                persistWinners(winnerList, activeSheetWinner ?: winnerList.firstOrNull())
+            } else {
+                persistWinners(emptyList(), null)
             }
+        }
+
+        val tradingArray = json.optJSONArray("tradingTrades")
+        if (tradingArray != null) {
+            _tradingTrades.value = buildList {
+                for (i in 0 until tradingArray.length()) {
+                    val item = tradingArray.optJSONObject(i) ?: continue
+                    add(TradingTradeModel(
+                        tradeId = extractString(item, "tradeId"),
+                        clientId = extractString(item, "clientId"),
+                        clientName = extractString(item, "clientName"),
+                        memberId = extractString(item, "memberId"),
+                        referralMemberId = extractString(item, "referralMemberId"),
+                        grossProfit = parseToDouble(item, "grossProfit"),
+                        tradingCharges = parseToDouble(item, "tradingCharges"),
+                        netProfit = parseToDouble(item, "netProfit"),
+                        clientShare = parseToDouble(item, "clientShare"),
+                        managementFee = parseToDouble(item, "managementFee"),
+                        referralPool = parseToDouble(item, "referralPool"),
+                        quantumRetainedFee = parseToDouble(item, "quantumRetainedFee"),
+                        tradeDate = extractString(item, "tradeDate"),
+                        remarks = extractString(item, "remarks")
+                    ))
+                }
+            }
+        }
+        val commissionArray = json.optJSONArray("tradingCommissions")
+        if (commissionArray != null) {
+            _tradingCommissions.value = buildList {
+                for (i in 0 until commissionArray.length()) {
+                    val item = commissionArray.optJSONObject(i) ?: continue
+                    add(TradingCommissionModel(
+                        commissionId = extractString(item, "commissionId"),
+                        tradeId = extractString(item, "tradeId"),
+                        clientId = extractString(item, "clientId"),
+                        referrerMemberId = extractString(item, "referrerMemberId"),
+                        level = item.optInt("level"),
+                        poolSharePercent = parseToDouble(item, "poolSharePercent"),
+                        commissionAmount = parseToDouble(item, "commissionAmount"),
+                        status = extractString(item, "status"),
+                        date = extractString(item, "date"),
+                        paidDate = extractString(item, "paidDate"),
+                        paymentMethod = extractString(item, "paymentMethod"),
+                        transactionNumber = extractString(item, "transactionNumber"),
+                        paidAmount = parseToDouble(item, "paidAmount"),
+                        balanceAmount = parseToDouble(item, "balanceAmount", default = parseToDouble(item, "commissionAmount"))
+                    ))
+                }
+            }
+        }
+
+        val schemeCommissionArray = json.optJSONArray("schemeCommissions")
+        if (schemeCommissionArray != null) {
+            _schemeCommissions.value = buildList {
+                for (i in 0 until schemeCommissionArray.length()) {
+                    val item = schemeCommissionArray.optJSONObject(i) ?: continue
+                    add(SchemeCommissionModel(
+                        entryId = extractString(item, "entryId"),
+                        memberId = extractString(item, "memberId"),
+                        amount = parseToDouble(item, "amount"),
+                        entryType = extractString(item, "entryType"),
+                        date = extractString(item, "date"),
+                        paymentMethod = extractString(item, "paymentMethod"),
+                        transactionNumber = extractString(item, "transactionNumber"),
+                        remarks = extractString(item, "remarks")
+                    ))
+                }
+            }
+        }
+
+        val schemesArray = json.optJSONArray("schemes")
+        if (schemesArray != null) {
+            val loadedSchemes = mutableListOf<SchemeModel>()
+            for (i in 0 until schemesArray.length()) {
+                val item = schemesArray.optJSONObject(i) ?: continue
+                val name = extractString(item, "name", "schemeName")
+                if (name.isBlank()) continue
+                loadedSchemes.add(
+                    SchemeModel(
+                        schemeId = extractString(item, "schemeId", "id"),
+                        name = name,
+                        monthlyAmount = parseToDouble(item, "monthlyAmount", "amount", default = 0.0),
+                        durationMonths = item.optInt("durationMonths", 0),
+                        expectedReturn = parseToDouble(item, "expectedReturn", "returnPercent", default = 0.0),
+                        description = extractString(item, "description"),
+                        status = extractString(item, "status").ifBlank { "Active" }
+                    )
+                )
+            }
+            _schemes.value = loadedSchemes
         }
 
         if (announcements != null && announcements.length() > 0) {
@@ -1844,9 +2031,16 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     fun deleteAsset(assetId: String, assetName: String = "") {
         viewModelScope.launch(Dispatchers.IO) {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val server = syncManager.deleteSheetRecord(url, token, "ASSET", assetId)
+            if (server.isFailure) {
+                _syncMessage.value = server.exceptionOrNull()?.message ?: "Asset deletion failed."
+                return@launch
+            }
             repository.deleteAsset(assetId)
             addAuditLog("Deleted asset $assetName ($assetId)", "Financial")
-            triggerGoogleSheetsSync()
         }
     }
 
@@ -1886,12 +2080,18 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
 
     fun deleteSipTransaction(transactionId: String) {
         viewModelScope.launch(Dispatchers.IO) {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val server = syncManager.deleteSheetRecord(url, token, "SIP", transactionId)
+            if (server.isFailure) {
+                _syncMessage.value = server.exceptionOrNull()?.message ?: "SIP deletion failed."
+                return@launch
+            }
             repository.deleteSipTransaction(transactionId)
             addAuditLog("Deleted SIP Txn $transactionId", "Financial")
-            triggerGoogleSheetsSync()
         }
     }
-
 
     fun recordRepayment(
         memberId: String,
@@ -1932,103 +2132,106 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         _syncMessage.value = null
     }
 
-    // ==========================================
-    // 🤖 IN-APP AI AGENT & AUTONOMOUS ASSISTANT
-    // ==========================================
-    private val aiAgentService = com.example.data.ai.QuantumAiAgentService(repository, application)
-    
-    private val _agentMessages = MutableStateFlow<List<com.example.data.ai.AgentMessage>>(emptyList())
-    val agentMessages: StateFlow<List<com.example.data.ai.AgentMessage>> = _agentMessages.asStateFlow()
 
-    private val _isAgentThinking = MutableStateFlow(false)
-    val isAgentThinking: StateFlow<Boolean> = _isAgentThinking.asStateFlow()
-
-    fun initAgentWelcomeMessage() {
-        if (_agentMessages.value.isEmpty()) {
-            val isHi = _language.value == "hi"
-            val welcome = if (isHi) """
-                👋 **नमस्ते! मैं आपका समिति एआई एजेंट हूँ।**
-                
-                अब आपको गूगल ऐप्स स्क्रिप्ट बदलने या कोड करने की कोई ज़रूरत नहीं है! आप मुझे सीधे बोलकर या लिखकर ऐप में कोई भी बदलाव करा सकते हैं:
-                
-                • ➕ **नया सदस्य जोड़ें**: "नया सदस्य रमेश कुमार मोबाइल 9876543210 जोड़ो"
-                • 💰 **किस्त भुगतान**: "QI1001 का माह 2 का किस्त पेड करो"
-                • 📈 **एसेट / गोल्ड भाव**: "गोल्ड 24K का रेट 78500 रुपये करो"
-                • 📢 **सूचना / नोटिस**: "नोटिस डालो कि रविवार को समिति की बैठक है"
-                • 📊 **वित्तीय समरी**: "कुल कितना कलेक्शन और पेंडिंग बकाया है?"
-            """.trimIndent() else """
-                👋 **Hello! I am your Committee AI Agent.**
-                
-                You no longer need to update or change external Google Apps Scripts! You can directly tell me to make any changes in the app:
-                
-                • ➕ **Add Member**: "Add member Ramesh Kumar mobile 9876543210"
-                • 💰 **Record Payment**: "Mark Month 2 installment as Paid for QI1001"
-                • 📈 **Update Asset**: "Set 24K Gold price to 78500"
-                • 📢 **Post Notice**: "Post notice: Committee general meeting on Sunday"
-                • 📊 **Financial Summary**: "Show total collection and pending dues"
-            """.trimIndent()
-            _agentMessages.value = listOf(
-                com.example.data.ai.AgentMessage(
-                    text = welcome,
-                    isUser = false
-                )
-            )
+    fun loadMemberHealth(memberId: String) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val token = app.getSharedPreferences("member_prefs", android.content.Context.MODE_PRIVATE).getString("member_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            if (token.isBlank() || url.isBlank()) { _healthMessage.value = "Health session unavailable. Please sign in again."; return@launch }
+            val result = syncManager.memberHealthAction(url, token, "HEALTH_GET_DATA")
+            if (result.isFailure) { _healthMessage.value = result.exceptionOrNull()?.message ?: "Health data could not be loaded."; return@launch }
+            val json = result.getOrNull() ?: return@launch
+            _healthProfile.value = parseHealthProfile(json.optJSONObject("profile"))
+            _healthEntries.value = parseHealthEntries(json.optJSONArray("entries"))
+            _healthMessage.value = ""
+            syncManager.memberHealthAction(url, token, "HEALTH_TRACK_USAGE", org.json.JSONObject().put("activity","HEALTH_OPEN"))
         }
     }
 
-    fun sendAgentPrompt(prompt: String) {
-        val trimmed = prompt.trim()
-        if (trimmed.isBlank()) return
-
-        val isHi = _language.value == "hi"
-        val userMsg = com.example.data.ai.AgentMessage(text = trimmed, isUser = true)
-        _agentMessages.value = _agentMessages.value + userMsg
-        _isAgentThinking.value = true
-
+    fun saveHealthProfile(profile: HealthProfile) {
         viewModelScope.launch {
-            val result = aiAgentService.processUserPrompt(
-                prompt = trimmed,
-                isHindi = isHi,
-                onActionExecuted = { actionDesc ->
-                    addAuditLog("AI Agent: $actionDesc", "AI Assistant")
-                    // Trigger sync or notify if configured
-                }
-            )
+            val app = getApplication<Application>()
+            val token = app.getSharedPreferences("member_prefs", android.content.Context.MODE_PRIVATE).getString("member_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val fields = org.json.JSONObject().put("profile", org.json.JSONObject().apply {
+                put("age", profile.age); put("heightCm", profile.heightCm); put("weightKg", profile.weightKg)
+                put("targetWeightKg", profile.targetWeightKg); put("fitnessGoal", profile.fitnessGoal); put("activityLevel", profile.activityLevel)
+            })
+            val result = syncManager.memberHealthAction(url, token, "HEALTH_SAVE_PROFILE", fields)
+            _healthMessage.value = if (result.isSuccess) "Health profile saved to Google Sheet." else (result.exceptionOrNull()?.message ?: "Profile save failed.")
+            if (result.isSuccess) { _healthProfile.value = profile; loadMemberHealth(_currentUser.value?.memberId.orEmpty()) }
+        }
+    }
 
-            _isAgentThinking.value = false
-            when (result) {
-                is com.example.data.ai.AgentActionResult.Success -> {
-                    val agentMsg = com.example.data.ai.AgentMessage(
-                        text = result.message,
-                        isUser = false,
-                        actionExecuted = result.badge,
-                        isSuccess = true
-                    )
-                    _agentMessages.value = _agentMessages.value + agentMsg
-                }
-                is com.example.data.ai.AgentActionResult.Error -> {
-                    val agentMsg = com.example.data.ai.AgentMessage(
-                        text = "⚠️ " + result.error,
-                        isUser = false,
-                        isSuccess = false
-                    )
-                    _agentMessages.value = _agentMessages.value + agentMsg
-                }
-                is com.example.data.ai.AgentActionResult.Info -> {
-                    val agentMsg = com.example.data.ai.AgentMessage(
-                        text = result.response,
-                        isUser = false,
-                        isSuccess = true
-                    )
-                    _agentMessages.value = _agentMessages.value + agentMsg
-                }
+    fun saveHealthEntry(entry: HealthEntry) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val token = app.getSharedPreferences("member_prefs", android.content.Context.MODE_PRIVATE).getString("member_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val fields = org.json.JSONObject().put("entry", org.json.JSONObject().apply {
+                put("recordId", entry.recordId); put("entryDate", entry.entryDate); put("category", entry.category)
+                put("activity", entry.activity); put("value", entry.value); put("unit", entry.unit)
+                put("durationMinutes", entry.durationMinutes); put("details", entry.details)
+            })
+            val result = syncManager.memberHealthAction(url, token, "HEALTH_SAVE_ENTRY", fields)
+            _healthMessage.value = if (result.isSuccess) "Entry saved to Google Sheet." else (result.exceptionOrNull()?.message ?: "Entry save failed.")
+            if (result.isSuccess) loadMemberHealth(_currentUser.value?.memberId.orEmpty())
+        }
+    }
+
+    fun deleteHealthEntry(recordId: String) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val token = app.getSharedPreferences("member_prefs", android.content.Context.MODE_PRIVATE).getString("member_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val result = syncManager.memberHealthAction(url, token, "HEALTH_DELETE_ENTRY", org.json.JSONObject().put("recordId",recordId))
+            _healthMessage.value = if (result.isSuccess) "Entry deleted." else (result.exceptionOrNull()?.message ?: "Delete failed.")
+            if (result.isSuccess) loadMemberHealth(_currentUser.value?.memberId.orEmpty())
+        }
+    }
+
+    fun loadHealthAdminOverview() {
+        viewModelScope.launch {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val result = syncManager.adminHealthAction(url, token, "HEALTH_ADMIN_OVERVIEW")
+            result.getOrNull()?.let { j ->
+                _healthAdminOverview.value = HealthAdminOverview(j.optInt("registeredMembers"),j.optInt("activeToday"),j.optInt("active7Days"),j.optInt("active30Days"),j.optInt("entriesToday"))
+            }
+            if (result.isFailure) _healthMessage.value = result.exceptionOrNull()?.message ?: "Admin Health report failed."
+        }
+    }
+
+    fun loadHealthAdminMemberReport(memberId: String) {
+        viewModelScope.launch {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val result = syncManager.adminHealthAction(url, token, "HEALTH_ADMIN_MEMBER_REPORT", org.json.JSONObject().put("memberId",memberId))
+            result.getOrNull()?.let { j ->
+                _healthAdminMemberProfile.value = parseHealthProfile(j.optJSONObject("profile"))
+                _healthAdminMemberEntries.value = parseHealthEntries(j.optJSONArray("entries"))
+            }
+            if (result.isFailure) _healthMessage.value = result.exceptionOrNull()?.message ?: "Member Health report failed."
+        }
+    }
+
+
+    private fun parseHealthProfile(j: org.json.JSONObject?): HealthProfile {
+        if (j == null) return HealthProfile()
+        return HealthProfile(j.optInt("age",0),j.optDouble("heightCm",0.0),j.optDouble("weightKg",0.0),j.optDouble("targetWeightKg",0.0),j.optString("fitnessGoal",""),j.optString("activityLevel",""))
+    }
+
+    private fun parseHealthEntries(array: org.json.JSONArray?): List<HealthEntry> {
+        if (array == null) return emptyList()
+        return buildList {
+            for (i in 0 until array.length()) {
+                val j = array.optJSONObject(i) ?: continue
+                add(HealthEntry(j.optString("recordId"),j.optString("entryDate"),j.optString("category"),j.optString("activity"),j.optDouble("value"),j.optString("unit"),j.optInt("durationMinutes"),j.optString("details")))
             }
         }
     }
 
-    fun clearAgentHistory() {
-        _agentMessages.value = emptyList()
-        initAgentWelcomeMessage()
-    }
 }
-
