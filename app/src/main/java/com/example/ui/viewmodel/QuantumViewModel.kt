@@ -62,7 +62,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     private val _language = MutableStateFlow("en") // "en" or "hi"
     val language: StateFlow<String> = _language.asStateFlow()
 
-    private val _appTheme = MutableStateFlow("Navy") // "Navy", "RoyalBlue", "Emerald", "Purple", "Sunset"
+    private val _appTheme = MutableStateFlow("PremiumCorporate")
     val appTheme: StateFlow<String> = _appTheme.asStateFlow()
 
     private val _isDarkMode = MutableStateFlow(false)
@@ -499,12 +499,14 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    // Theme selection is intentionally fixed to one Premium Corporate identity.
     fun setAppTheme(theme: String) {
-        _appTheme.value = theme
+        _appTheme.value = "PremiumCorporate"
     }
 
+    // Dark mode is disabled to keep the same polished corporate palette throughout the app.
     fun toggleDarkMode() {
-        _isDarkMode.value = !_isDarkMode.value
+        _isDarkMode.value = false
     }
 
     // Data Flows
