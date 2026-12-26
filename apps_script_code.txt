@@ -8,6 +8,7 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu("Quantum Investment")
     .addItem("Set / Change Admin Login", "setQuantumAdminCredentials")
     .addItem("Create / Verify All 7 Tabs", "menuInitSheets")
+    .addItem("Calculate ₹500 Plan Referral Commission", "backfill500PlanReferralCommissions")
     .addToUi();
 }
 
@@ -1041,6 +1042,11 @@ function processSyncData(ss, rawData) {
         if (pId) existingPlanRowsById[pId] = newPlanRow;
         if (!existingPlanRowsByComposite[pKey]) existingPlanRowsByComposite[pKey] = [];
         existingPlanRowsByComposite[pKey].push(newPlanRow);
+        // Credit the fixed 3-level referral reward only once per new ₹500 / 24-month member plan.
+        if (Number(p.monthlyAmount || 500) === 500 && Number(p.durationMonths || 24) === 24) {
+          var memberRecord = findQuantumMemberRecord_(ss, mId);
+          if (memberRecord) credit500PlanReferralCommissions_(ss, mId, memberRecord.sponsorId);
+        }
       }
     });
   }
@@ -1250,6 +1256,120 @@ function processSyncData(ss, rawData) {
     status: "SUCCESS",
     message: "All 7 Sheets updated successfully in Google Spreadsheet!"
   })).setMimeType(ContentService.MimeType.JSON);
+}
+
+
+// ================= ₹500 PLAN REFERRAL COMMISSION =================
+// Fixed one-time referral credit per enrolled member:
+// Level 1 = ₹50, Level 2 = ₹30, Level 3 = ₹20.
+// Credits are written to Scheme_Commissions and are idempotent.
+function findQuantumMemberRecord_(ss, memberId) {
+  var sh = ss.getSheetByName("Members");
+  if (!sh || sh.getLastRow() < 2) return null;
+  var rows = sh.getDataRange().getDisplayValues();
+  var headers = rows[0] || [];
+  var idIdx = findHeaderIndex(headers, ["memberid", "id", "memberno", "sno", "serial"], 0);
+  var nameIdx = findHeaderIndex(headers, ["name", "membername", "customername"], 1);
+  var mobileIdx = findHeaderIndex(headers, ["mobile", "phone", "contact", "mobileno"], 2);
+  var sponsorIdx = findHeaderIndex(headers, ["sponsorid", "referralid", "sponsor", "referral"], 3);
+  var target = normalizeQuantumMemberId_(memberId);
+  for (var i = 1; i < rows.length; i++) {
+    if (normalizeQuantumMemberId_(rows[i][idIdx]) === target) {
+      return {
+        memberId: String(rows[i][idIdx] || "").trim(),
+        name: String(rows[i][nameIdx] || "").trim(),
+        mobile: String(rows[i][mobileIdx] || "").trim(),
+        sponsorId: String(rows[i][sponsorIdx] || "").trim()
+      };
+    }
+  }
+  return null;
+}
+
+function credit500PlanReferralCommissions_(ss, downlineMemberId, firstSponsorId) {
+  var commissionSheet = ss.getSheetByName("Scheme_Commissions");
+  if (!commissionSheet) throw new Error("Scheme_Commissions sheet is missing.");
+  var memberSheet = ss.getSheetByName("Members");
+  if (!memberSheet || memberSheet.getLastRow() < 2) return;
+  var members = memberSheet.getDataRange().getDisplayValues();
+  var headers = members[0] || [];
+  var idIdx = findHeaderIndex(headers, ["memberid", "id", "memberno", "sno", "serial"], 0);
+  var nameIdx = findHeaderIndex(headers, ["name", "membername", "customername"], 1);
+  var mobileIdx = findHeaderIndex(headers, ["mobile", "phone", "contact", "mobileno"], 2);
+  var sponsorIdx = findHeaderIndex(headers, ["sponsorid", "referralid", "sponsor", "referral"], 3);
+  var rates = [50, 30, 20];
+  var existing = commissionSheet.getDataRange().getValues();
+  var currentSponsor = String(firstSponsorId || "").trim();
+  var downlineKey = normalizeQuantumMemberId_(downlineMemberId);
+  var visited = {};
+  for (var level = 1; level <= 3 && currentSponsor; level++) {
+    var idKey = normalizeQuantumMemberId_(currentSponsor);
+    var nameKey = String(currentSponsor).toLowerCase().replace(/\s+/g, " ").trim();
+    var phoneKey = String(currentSponsor).replace(/\D/g, "").slice(-10);
+    if (visited[idKey] || (phoneKey.length === 10 && visited["PHONE:" + phoneKey])) break;
+    visited[idKey] = true;
+    if (phoneKey.length === 10) visited["PHONE:" + phoneKey] = true;
+    var found = null;
+    for (var i = 1; i < members.length; i++) {
+      var rowId = String(members[i][idIdx] || "").trim();
+      var rowName = String(members[i][nameIdx] || "").toLowerCase().replace(/\s+/g, " ").trim();
+      var rowPhone = String(members[i][mobileIdx] || "").replace(/\D/g, "").slice(-10);
+      if (normalizeQuantumMemberId_(rowId) === idKey ||
+          (nameKey && rowName === nameKey) ||
+          (phoneKey.length === 10 && rowPhone === phoneKey)) {
+        found = members[i];
+        break;
+      }
+    }
+    if (!found) break;
+    var referrerId = String(found[idIdx] || "").trim();
+    if (!referrerId || normalizeQuantumMemberId_(referrerId) === downlineKey) break;
+    var remarkKey = "AUTO_PLAN:" + downlineKey + ":L" + level;
+    var alreadyCredited = false;
+    for (var e = 1; e < existing.length; e++) {
+      if (normalizeQuantumMemberId_(existing[e][1]) === normalizeQuantumMemberId_(referrerId) &&
+          String(existing[e][3] || "").toUpperCase() === "EARNED" &&
+          String(existing[e][7] || "") === remarkKey) {
+        alreadyCredited = true;
+        break;
+      }
+    }
+    if (!alreadyCredited) {
+      commissionSheet.appendRow([
+        "SC_AUTO_" + Utilities.getUuid(),
+        referrerId,
+        rates[level - 1],
+        "EARNED",
+        new Date().toLocaleDateString("en-GB"),
+        "",
+        "",
+        remarkKey
+      ]);
+      existing.push(["", referrerId, rates[level - 1], "EARNED", "", "", "", remarkKey]);
+    }
+    currentSponsor = String(found[sponsorIdx] || "").trim();
+  }
+}
+
+// Run this once after replacing the Apps Script to credit existing eligible ₹500 / 24-month plans.
+// Safe to run again: existing AUTO_PLAN entries are detected and not duplicated.
+function backfill500PlanReferralCommissions() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  ensureAll7SheetsExist(ss);
+  var plans = ss.getSheetByName("Plans").getDataRange().getValues();
+  var processed = 0;
+  for (var i = 1; i < plans.length; i++) {
+    var memberId = String(plans[i][1] || "").trim();
+    var monthlyAmount = Number(plans[i][3] || 0);
+    var durationMonths = Number(plans[i][4] || 0);
+    if (!memberId || monthlyAmount !== 500 || durationMonths !== 24) continue;
+    var member = findQuantumMemberRecord_(ss, memberId);
+    if (!member) continue;
+    credit500PlanReferralCommissions_(ss, memberId, member.sponsorId);
+    processed++;
+  }
+  ss.toast("Checked " + processed + " eligible ₹500 plans. Existing credits were not duplicated.", "Quantum Investment", 8);
+  return processed;
 }
 
 function ensureAll7SheetsExist(ss) {
