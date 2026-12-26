@@ -931,25 +931,6 @@ fun UserDashboardScreen(
         val paidCommission = commissionHierarchy.paidCommission
         val pendingCommission = commissionHierarchy.pendingCommission
 
-        val level2Members = remember(allMembers, level1Ids) {
-            if (level1Ids.isEmpty()) emptyList()
-            else allMembers.filter { it.sponsorId in level1Ids && !it.isAdmin }
-        }
-        val level2Ids = remember(level2Members) { level2Members.map { it.memberId }.toSet() }
-
-        val level3Members = remember(allMembers, level2Ids) {
-            if (level2Ids.isEmpty()) emptyList()
-            else allMembers.filter { it.sponsorId in level2Ids && !it.isAdmin }
-        }
-
-        val l1Commission = level1Members.size * 50
-        val l2Commission = level2Members.size * 30
-        val l3Commission = level3Members.size * 20
-        val totalCommission = l1Commission + l2Commission + l3Commission
-        val totalTeamMembers = level1Members.size + level2Members.size + level3Members.size
-        val paidCommission = user.paidCommission.toInt()
-        val pendingCommission = maxOf(0, totalCommission - paidCommission)
-
         Card(
             modifier = Modifier
                 .fillMaxWidth()
