@@ -915,10 +915,21 @@ fun UserDashboardScreen(
         Spacer(modifier = Modifier.height(20.dp))
 
         // 6. 3-LEVEL REFERRAL COMMISSION VISUAL SUMMARY CARD (₹50, ₹30, ₹20)
-        val level1Members = remember(allMembers, user.memberId) {
-            allMembers.filter { it.sponsorId == user.memberId && !it.isAdmin }
+        // Use the same normalized 3-level calculation as the Admin commission screen.
+        // This also matches sponsor IDs with/without the QI prefix and supported legacy references.
+        val commissionHierarchy = remember(allMembers, user.memberId) {
+            com.example.ui.utils.ReferralCalculator.calculateHierarchy(user, allMembers)
         }
-        val level1Ids = remember(level1Members) { level1Members.map { it.memberId }.toSet() }
+        val level1Members = commissionHierarchy.level1
+        val level2Members = commissionHierarchy.level2
+        val level3Members = commissionHierarchy.level3
+        val l1Commission = level1Members.size * 50
+        val l2Commission = level2Members.size * 30
+        val l3Commission = level3Members.size * 20
+        val totalCommission = commissionHierarchy.earnedCommission
+        val totalTeamMembers = commissionHierarchy.totalMembersCount
+        val paidCommission = commissionHierarchy.paidCommission
+        val pendingCommission = commissionHierarchy.pendingCommission
 
         val level2Members = remember(allMembers, level1Ids) {
             if (level1Ids.isEmpty()) emptyList()
