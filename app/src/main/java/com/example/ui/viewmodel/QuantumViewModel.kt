@@ -1150,6 +1150,33 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     fun activateNewPlan(memberId: String, startDate: String, monthlyAmount: Double = 500.0, durationMonths: Int = 24, onComplete: () -> Unit) {
         viewModelScope.launch {
             repository.activateNewPlanForMember(memberId, startDate, monthlyAmount, durationMonths)
+            // The ₹500 x 24-month plan pays referral commission once per plan activation,
+            // never on monthly installments. Trading referrals remain a separate ledger.
+            if (kotlin.math.abs(monthlyAmount - 500.0) < 0.001 && durationMonths == 24) {
+                val joiningMember = repository.getMemberDirect(memberId)
+                var sponsorId = joiningMember?.sponsorId.orEmpty().trim()
+                val amounts = listOf(50.0, 30.0, 20.0)
+                val seen = mutableSetOf(memberId.trim().lowercase())
+                amounts.forEachIndexed { index, commissionAmount ->
+                    if (sponsorId.isNotBlank() && seen.add(sponsorId.lowercase())) {
+                        val sponsor = repository.getMemberDirect(sponsorId)
+                        if (sponsor != null && !sponsor.isAdmin) {
+                            val level = index + 1
+                            recordSchemeCommission(
+                                sponsor.memberId,
+                                commissionAmount,
+                                startDate,
+                                "AUTO_PLAN:${memberId.trim()}:${startDate.trim()}:500x24:L$level"
+                            )
+                            sponsorId = sponsor.sponsorId.orEmpty().trim()
+                        } else {
+                            sponsorId = ""
+                        }
+                    } else {
+                        sponsorId = ""
+                    }
+                }
+            }
             val url = googleSheetConfig.value?.webAppUrl ?: ""
             if (url.isNotBlank()) {
                 _syncMessage.value = "New plan activated for $memberId! Syncing..."
