@@ -177,7 +177,7 @@ fun HealthLifestyleScreen(viewModel: QuantumViewModel, memberId: String, languag
 private fun HealthReportCard(entries: List<HealthEntry>, today: String, advice: String, onDownloadPdf: () -> Unit) {
     var period by remember { mutableStateOf("MONTH") }
     val now = java.time.LocalDate.parse(today)
-    val from = if (period == "WEEK") now.minusDays(6) else now.withDayOfMonth(1)
+    val from = when (period) { "DAY" -> now; "WEEK" -> now.minusDays(6); else -> now.withDayOfMonth(1) }
     val rows = entries.filter { runCatching { val d=java.time.LocalDate.parse(it.entryDate); !d.isBefore(from) && !d.isAfter(now) }.getOrDefault(false) }
     fun minutes(test: (HealthEntry)->Boolean) = rows.filter(test).sumOf { it.durationMinutes }
     val yoga=minutes { it.category.equals("YOGA",true) || it.activity.contains("yoga",true) }
@@ -194,12 +194,12 @@ private fun HealthReportCard(entries: List<HealthEntry>, today: String, advice: 
                     Column(Modifier.weight(1f)) {
                         Text("HEALTH REPORT",color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.labelLarge)
                         Text("मेरी सेहत, मेरी प्रगति",fontWeight=FontWeight.ExtraBold,style=MaterialTheme.typography.titleLarge)
-                        Text(if(period=="WEEK") "पिछले 7 दिन" else now.month.name.lowercase().replaceFirstChar{it.uppercase()}+" "+now.year,color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelMedium)
+                        Text(when(period) { "DAY" -> "आज • " + today; "WEEK" -> "पिछले 7 दिन"; else -> now.month.name.lowercase().replaceFirstChar{it.uppercase()}+" "+now.year },color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelMedium)
                     }
                     Icon(Icons.Default.AutoGraph,null,tint=Color(0xFF12A783),modifier=Modifier.size(28.dp))
                 }
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                    listOf("WEEK" to "साप्ताहिक","MONTH" to "मासिक").forEach { (key,label)->
+                    listOf("DAY" to "दैनिक","WEEK" to "साप्ताहिक","MONTH" to "मासिक").forEach { (key,label)->
                         val selected=period==key
                         Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if(selected) Brush.linearGradient(listOf(Color(0xFF315BEB),Color(0xFF792FE0))) else Brush.linearGradient(listOf(Color.Transparent,Color.Transparent))).clickable{period=key}.padding(10.dp),contentAlignment=Alignment.Center) {
                             Text(label,color=if(selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,fontWeight=FontWeight.Bold)
