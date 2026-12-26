@@ -492,126 +492,50 @@ fun UserProfileScreen(
             }
         }
 
-        // App Theme & Color Customization Card
+        // Single fixed Premium Corporate theme indicator
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            shape = RoundedCornerShape(20.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            shape = RoundedCornerShape(18.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, GoldAccent.copy(alpha = 0.35f))
         ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = NavyPrimary
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Palette,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = if (isHindi) "ऐप का रंग और थीम (App Colors & Theme)" else "App Colors & Theme",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-
-                HorizontalDivider()
-
-                // Theme Palette Selector Grid
-                Text(
-                    text = if (isHindi) "रंग थीम चुनें (Choose Color Theme):" else "Choose Theme Color Palette:",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ThemeColorOptionChip(
-                        themeKey = "Navy",
-                        label = "Navy",
-                        color = Color(0xFF0A192F),
-                        isSelected = currentTheme == "Navy",
-                        onClick = { onSelectTheme("Navy") },
-                        modifier = Modifier.weight(1f)
-                    )
-                    ThemeColorOptionChip(
-                        themeKey = "RoyalBlue",
-                        label = "Royal Blue",
-                        color = Color(0xFF1E3A8A),
-                        isSelected = currentTheme == "RoyalBlue",
-                        onClick = { onSelectTheme("RoyalBlue") },
-                        modifier = Modifier.weight(1f)
-                    )
-                    ThemeColorOptionChip(
-                        themeKey = "Emerald",
-                        label = "Emerald",
-                        color = Color(0xFF064E3B),
-                        isSelected = currentTheme == "Emerald",
-                        onClick = { onSelectTheme("Emerald") },
-                        modifier = Modifier.weight(1f)
-                    )
-                    ThemeColorOptionChip(
-                        themeKey = "Purple",
-                        label = "Purple",
-                        color = Color(0xFF4C1D95),
-                        isSelected = currentTheme == "Purple",
-                        onClick = { onSelectTheme("Purple") },
-                        modifier = Modifier.weight(1f)
-                    )
-                    ThemeColorOptionChip(
-                        themeKey = "Sunset",
-                        label = "Sunset",
-                        color = Color(0xFF78350F),
-                        isSelected = currentTheme == "Sunset",
-                        onClick = { onSelectTheme("Sunset") },
-                        modifier = Modifier.weight(1f)
+                    Icon(
+                        imageVector = Icons.Default.WorkspacePremium,
+                        contentDescription = null,
+                        tint = GoldLight,
+                        modifier = Modifier.padding(12.dp)
                     )
                 }
-
-                // Dark Mode Switch
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isDarkMode) Icons.Default.DarkMode else Icons.Default.LightMode,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = if (isHindi) "डार्क मोड (Dark Theme)" else "Dark Theme Mode",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-
-                    Switch(
-                        checked = isDarkMode,
-                        onCheckedChange = { onToggleDarkMode() },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = MaterialTheme.colorScheme.primary
-                        )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isHindi) "प्रीमियम कॉर्पोरेट थीम" else "Premium Corporate Theme",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = NavyPrimary
+                    )
+                    Text(
+                        text = if (isHindi) "Quantum Investment का एकसमान Navy और Gold डिज़ाइन" else "A consistent Navy & Gold identity across Quantum Investment",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Surface(color = EmeraldPaid.copy(alpha = 0.12f), shape = RoundedCornerShape(20.dp)) {
+                    Text(
+                        text = if (isHindi) "सक्रिय" else "ACTIVE",
+                        color = EmeraldPaid,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
             }
