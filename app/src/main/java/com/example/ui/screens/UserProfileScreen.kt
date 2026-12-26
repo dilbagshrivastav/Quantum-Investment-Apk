@@ -34,6 +34,7 @@ import com.example.data.db.MemberEntity
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.EmeraldPaid
 import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.GoldLight
 import com.example.ui.theme.NavyPrimary
 import java.io.File
 import java.io.FileOutputStream
