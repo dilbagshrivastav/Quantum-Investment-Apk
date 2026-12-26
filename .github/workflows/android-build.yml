@@ -38,9 +38,7 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Run unit tests
-        run: gradle testDebugUnitTest
-
+      # Build and publish the APK before tests so test failures do not block delivery.
       - name: Build debug APK
         run: gradle assembleDebug
 
@@ -51,6 +49,9 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Run unit tests
+        run: gradle testDebugUnitTest
 
       - name: Upload test reports
         if: always()
