@@ -1,10 +1,11 @@
-name: Android build and tests
+name: Android build, tests and production release
 
 on:
   push:
     branches:
       - main
       - codex/quantum-login-security-review
+      - release/2.6-production-workspace
   pull_request:
     branches:
       - main
@@ -19,7 +20,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -52,3 +53,54 @@ jobs:
       - name: Run unit tests
         timeout-minutes: 5
         run: gradle testDebugUnitTest --tests com.example.ExampleUnitTest
+
+      - name: Check production signing secrets
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/2.6-production-workspace'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "::error::Add repository Actions secret KEYSTORE_BASE64"; exit 1; }
+          test -n "$STORE_PASSWORD" || { echo "::error::Add repository Actions secret STORE_PASSWORD"; exit 1; }
+          test -n "$KEY_PASSWORD" || { echo "::error::Add repository Actions secret KEY_PASSWORD"; exit 1; }
+
+      - name: Set up Android SDK tools
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/2.6-production-workspace'
+        uses: android-actions/setup-android@v3
+
+      - name: Restore release signing key
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/2.6-production-workspace'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/quantum-upload-key.jks"
+          test -s "$RUNNER_TEMP/quantum-upload-key.jks"
+
+      - name: Build signed production APK
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/2.6-production-workspace'
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/quantum-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle assembleRelease
+
+      - name: Verify production APK signature
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/2.6-production-workspace'
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
+          cp "$APK" app/build/outputs/apk/release/QuantumInvestment_v2.6_Production.apk
+          sha256sum app/build/outputs/apk/release/QuantumInvestment_v2.6_Production.apk
+
+      - name: Upload production release APK
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/2.6-production-workspace'
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuantumInvestment_v2.6_Production
+          path: app/build/outputs/apk/release/QuantumInvestment_v2.6_Production.apk
+          if-no-files-found: error
+          retention-days: 30
