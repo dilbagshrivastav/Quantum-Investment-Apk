@@ -510,7 +510,7 @@ fun UserProfileScreen(
                     color = NavyPrimary
                 ) {
                     Icon(
-                        imageVector = Icons.Default.WorkspacePremium,
+                        imageVector = Icons.Default.Palette,
                         contentDescription = null,
                         tint = GoldLight,
                         modifier = Modifier.padding(12.dp)
