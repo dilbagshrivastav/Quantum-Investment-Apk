@@ -29,6 +29,8 @@ fun AdminTradingScreen(
     val hi = language == "hi"
     val eligibleMembers = members.filter { !it.isAdmin }
     var selectedMember by remember { mutableStateOf<MemberEntity?>(null) }
+    var selectedReferral by remember { mutableStateOf<MemberEntity?>(null) }
+    var referralMenuExpanded by remember { mutableStateOf(false) }
     var memberMenuExpanded by remember { mutableStateOf(false) }
     var gross by remember { mutableStateOf("") }
     var entryMonth by remember { mutableStateOf(java.text.SimpleDateFormat("MM-yyyy", Locale.getDefault()).format(java.util.Date())) }
@@ -89,6 +91,27 @@ fun AdminTradingScreen(
                             }
                         }
                     }
+                    Box {
+                        OutlinedTextField(
+                            value = selectedReferral?.let { "${it.name} • ${it.memberId}" }.orEmpty(),
+                            onValueChange = {},
+                            modifier = Modifier.fillMaxWidth(),
+                            readOnly = true,
+                            label = { Text(if (hi) "ट्रेडिंग रेफरल (वैकल्पिक)" else "Trading referral (optional)") },
+                            placeholder = { Text(if (hi) "खाली छोड़ें = कोई रेफरल कमीशन नहीं" else "Leave blank = no referral commission") },
+                            trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) }
+                        )
+                        Box(Modifier.matchParentSize().clickable { referralMenuExpanded = true })
+                        DropdownMenu(expanded = referralMenuExpanded, onDismissRequest = { referralMenuExpanded = false }, modifier = Modifier.fillMaxWidth(0.9f)) {
+                            DropdownMenuItem(
+                                text = { Text(if (hi) "कोई रेफरल नहीं" else "No referral") },
+                                onClick = { selectedReferral = null; referralMenuExpanded = false }
+                            )
+                            eligibleMembers.filter { it.memberId != selectedMember?.memberId }.forEach { member ->
+                                DropdownMenuItem(text = { Text("${member.name} • ${member.memberId}") }, onClick = { selectedReferral = member; referralMenuExpanded = false })
+                            }
+                        }
+                    }
                     OutlinedTextField(gross, { gross = it.filter { ch -> ch.isDigit() || ch == '.' } }, Modifier.fillMaxWidth(), label = { Text(if (hi) "नेट प्रॉफिट (₹)" else "Net profit (₹)") }, singleLine = true)
                     OutlinedTextField(entryMonth, { entryMonth = it.filter { ch -> ch.isDigit() || ch == '-' } }, Modifier.fillMaxWidth(), label = { Text(if (hi) "महीना (MM-YYYY)" else "Month (MM-YYYY)") }, singleLine = true)
                     Text(if (hi) "उदाहरण: दिसंबर 2026 के लिए 12-2026 लिखें। सेव होने पर महीने की आखिरी तारीख दर्ज होगी।" else "Example: enter 12-2026 for December 2026. The saved record uses the last calendar day of that month.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -120,11 +143,12 @@ fun AdminTradingScreen(
                             val monthEndDate = java.text.SimpleDateFormat("dd-MM-yyyy", Locale.getDefault()).format(monthCalendar.time)
                             val monthMarker = java.text.SimpleDateFormat("yyyy-MM", Locale.getDefault()).format(parsedMonth)
                             val monthlyRemarks = "[MONTHLY:$monthMarker] " + remarks.trim()
-                            onSaveTrade(selectedMember!!.memberId, selectedMember!!.name, selectedMember!!.memberId, selectedMember!!.sponsorId.orEmpty(), grossValue, 0.0, monthEndDate, monthlyRemarks) { ok, msg ->
+                            onSaveTrade(selectedMember!!.memberId, selectedMember!!.name, selectedMember!!.memberId, selectedReferral?.memberId.orEmpty(), grossValue, 0.0, monthEndDate, monthlyRemarks) { ok, msg ->
                                 saving = false
                                 message = msg
                                 if (ok) {
                                     selectedMember = null
+                                    selectedReferral = null
                                     gross = ""; remarks = ""
                                 }
                             }
