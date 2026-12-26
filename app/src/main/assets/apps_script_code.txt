@@ -772,8 +772,20 @@ function getSchemeCommissionList(ss) {
               for (var mi = 1; mi < memberRows.length; mi++) if (String(memberRows[mi][0] || "").trim().toLowerCase() === memberId.toLowerCase()) { memberFound = true; break; }
               if (!memberFound) return jsonResponse({status:"ERROR", message:"Member ID was not found in the Members sheet."});
               var sheet = ss.getSheetByName("Scheme_Commissions");
+              var remarks = String(p.remarks || "");
+              // Idempotency guard for automatic plan commissions: retries must not duplicate credits.
+              if (remarks.indexOf("AUTO_PLAN:") === 0) {
+                var existing = sheet.getDataRange().getValues();
+                for (var ei = 1; ei < existing.length; ei++) {
+                  if (String(existing[ei][1] || "").trim().toLowerCase() === memberId.toLowerCase() &&
+                      String(existing[ei][3] || "").toUpperCase() === "EARNED" &&
+                      String(existing[ei][7] || "") === remarks) {
+                    return jsonResponse({status:"SUCCESS", message:"This plan commission was already credited.", entryId:String(existing[ei][0] || "")});
+                  }
+                }
+              }
               var entryId = "SC_EARN_" + Utilities.getUuid();
-              sheet.appendRow([entryId, memberId, amount, "EARNED", String(p.date || new Date().toLocaleDateString("en-GB")), "", "", String(p.remarks || "")]);
+              sheet.appendRow([entryId, memberId, amount, "EARNED", String(p.date || new Date().toLocaleDateString("en-GB")), "", "", remarks]);
               return jsonResponse({status:"SUCCESS", message:"Scheme commission earned entry saved.", entryId:entryId});
             }
 
