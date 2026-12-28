@@ -71,10 +71,6 @@ jobs:
             echo "::warning::Debug APK and unit tests passed. Production APK skipped until all signing secrets are configured."
           fi
 
-      - name: Set up Android SDK tools
-        if: github.event_name == 'push' && github.ref == 'refs/heads/release/2.6-production-workspace' && steps.signing.outputs.available == 'true'
-        uses: android-actions/setup-android@v3
-
       - name: Restore release signing key
         if: github.event_name == 'push' && github.ref == 'refs/heads/release/2.6-production-workspace' && steps.signing.outputs.available == 'true'
         env:
