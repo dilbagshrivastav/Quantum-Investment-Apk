@@ -87,10 +87,27 @@ fun HealthLifestyleScreen(viewModel: QuantumViewModel, memberId: String, languag
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HealthMetricCard("पानी", water.toInt().toString() + " L", Icons.Default.WaterDrop, Modifier.weight(1f))
-                HealthMetricCard("एक्सरसाइज", exercise.toString() + " min", Icons.Default.FitnessCenter, Modifier.weight(1f))
-                HealthMetricCard("रीडिंग", pages.toInt().toString() + " पेज", Icons.Default.MenuBook, Modifier.weight(1f))
+            val activityGroups = todayEntries.groupBy { it.activity.trim().ifBlank { it.category } }
+                .toList().sortedBy { it.first.lowercase(Locale.getDefault()) }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("आज की सभी गतिविधियाँ", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                if (activityGroups.isEmpty()) {
+                    Text("आज अभी कोई हेल्थ गतिविधि दर्ज नहीं हुई है।", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    activityGroups.chunked(2).forEach { groupRow ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            groupRow.forEach { (name, records) ->
+                                val first = records.first()
+                                val amountText = records.sumOf { it.value }.let { total ->
+                                    if (total % 1.0 == 0.0) total.toInt().toString() else String.format(Locale.US, "%.1f", total)
+                                } + " " + first.unit
+                                val durationTotal = records.sumOf { it.durationMinutes }
+                                HealthActivityCard(name, amountText, durationTotal, first.category, Modifier.weight(1f))
+                            }
+                            if (groupRow.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
             }
         }
         item {
@@ -206,10 +223,23 @@ private fun HealthReportCard(entries: List<HealthEntry>, today: String, advice: 
                         }
                     }
                 }
-                Row(horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-                    HealthColorMetric("🧘","योग",yoga,Color(0xFF18A66A),Modifier.weight(1f))
-                    HealthColorMetric("🚶","वॉक",walk,Color(0xFF247BE8),Modifier.weight(1f))
-                    HealthColorMetric("🏋","एक्सरसाइज",workout,Color(0xFFEA7B24),Modifier.weight(1f))
+                val activitySummaries = rows.groupBy { it.activity.trim().ifBlank { it.category } }
+                    .toList().sortedBy { it.first.lowercase(Locale.getDefault()) }
+                Text("इस अवधि की सभी गतिविधियाँ", fontWeight=FontWeight.ExtraBold, style=MaterialTheme.typography.titleMedium)
+                if (activitySummaries.isEmpty()) {
+                    Text("इस अवधि में कोई गतिविधि दर्ज नहीं है।", color=MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    activitySummaries.chunked(2).forEach { summaryRow ->
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            summaryRow.forEach { (name, records) ->
+                                val first = records.first()
+                                val totalValue = records.sumOf { it.value }
+                                val valueText = (if (totalValue % 1.0 == 0.0) totalValue.toInt().toString() else String.format(Locale.US, "%.1f", totalValue)) + " " + first.unit
+                                HealthActivityCard(name, valueText, records.sumOf { it.durationMinutes }, first.category, Modifier.weight(1f))
+                            }
+                            if (summaryRow.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
                 }
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Brush.horizontalGradient(listOf(Color(0xFFEAF0FF),Color(0xFFF3EAFE)))).padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -260,6 +290,54 @@ private fun HealthReportCard(entries: List<HealthEntry>, today: String, advice: 
         }
     }
 }
+@Composable
+private fun HealthActivityCard(
+    title: String,
+    amountText: String,
+    durationMinutes: Int,
+    category: String,
+    modifier: Modifier = Modifier
+) {
+    val normalized = category.uppercase(Locale.ROOT)
+    val accent = when (normalized) {
+        "WATER" -> Color(0xFF168BD2)
+        "YOGA" -> Color(0xFF8B5CF6)
+        "READING" -> Color(0xFFB7791F)
+        "SLEEP" -> Color(0xFF5265B8)
+        "FOOD" -> Color(0xFFDB7840)
+        "NOTE" -> Color(0xFF64748B)
+        else -> Color(0xFF159A78)
+    }
+    val icon = when (normalized) {
+        "WATER" -> Icons.Default.WaterDrop
+        "YOGA" -> Icons.Default.SelfImprovement
+        "READING" -> Icons.Default.MenuBook
+        "SLEEP" -> Icons.Default.Bedtime
+        "FOOD" -> Icons.Default.Restaurant
+        "NOTE" -> Icons.Default.Notes
+        else -> Icons.Default.FitnessCenter
+    }
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(17.dp),
+        colors = CardDefaults.cardColors(containerColor = accent.copy(alpha = 0.10f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Row(Modifier.fillMaxWidth().padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(accent.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center
+            ) { Icon(icon, contentDescription = title, tint = accent) }
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium, maxLines = 2)
+                Text(amountText, color = accent, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium)
+                if (durationMinutes > 0) Text("$durationMinutes मिनट", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
 @Composable
 private fun HealthColorMetric(icon:String,label:String,minutes:Int,color:Color,modifier:Modifier=Modifier) {
     Column(modifier.clip(RoundedCornerShape(17.dp)).background(Brush.linearGradient(listOf(color.copy(alpha=.22f),color.copy(alpha=.07f)))).border(1.dp,color.copy(alpha=.45f),RoundedCornerShape(17.dp)).padding(vertical=11.dp,horizontal=4.dp),horizontalAlignment=Alignment.CenterHorizontally) {
