@@ -298,41 +298,83 @@ private fun HealthActivityCard(
     category: String,
     modifier: Modifier = Modifier
 ) {
-    val normalized = category.uppercase(Locale.ROOT)
-    val accent = when (normalized) {
-        "WATER" -> Color(0xFF168BD2)
-        "YOGA" -> Color(0xFF8B5CF6)
-        "READING" -> Color(0xFFB7791F)
-        "SLEEP" -> Color(0xFF5265B8)
-        "FOOD" -> Color(0xFFDB7840)
-        "NOTE" -> Color(0xFF64748B)
-        else -> Color(0xFF159A78)
+    val key = title.trim().lowercase(Locale.ROOT)
+        .replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
+    val categoryKey = category.uppercase(Locale.ROOT)
+    val displayTitle = when (key) {
+        "bench press", "benchpress" -> "Bench Press"
+        "jumping jacks", "jumping jack" -> "Jumping Jacks"
+        "squat", "squats", "spate" -> "Squats"
+        "kapalbhati", "kapal bhati", "kapal bhaati" -> "Kapal Bhati"
+        "book reading", "reading" -> "Book Reading"
+        "meal", "meals", "food" -> "Meal"
+        "sleep" -> "Sleep"
+        "water" -> "Water"
+        "yoga" -> "Yoga"
+        else -> title.trim().ifBlank { category.replaceFirstChar { it.uppercase() } }
     }
-    val icon = when (normalized) {
-        "WATER" -> Icons.Default.WaterDrop
-        "YOGA" -> Icons.Default.SelfImprovement
-        "READING" -> Icons.Default.MenuBook
-        "SLEEP" -> Icons.Default.Bedtime
-        "FOOD" -> Icons.Default.Restaurant
-        "NOTE" -> Icons.Default.Notes
-        else -> Icons.Default.FitnessCenter
+    val accent = when {
+        key in setOf("water") || categoryKey == "WATER" -> Color(0xFF168BD2)
+        key in setOf("yoga", "kapal bhati", "kapalbhati", "kapal bhaati") || categoryKey == "YOGA" -> Color(0xFF8054D8)
+        key in setOf("book reading", "reading") || categoryKey == "READING" -> Color(0xFFB7791F)
+        key == "sleep" || categoryKey == "SLEEP" -> Color(0xFF5265B8)
+        key in setOf("meal", "meals", "food") || categoryKey == "FOOD" -> Color(0xFFDB7840)
+        key in setOf("personal note", "note") || categoryKey == "NOTE" -> Color(0xFF64748B)
+        key in setOf("jumping jacks", "jumping jack") -> Color(0xFF159A78)
+        key in setOf("squat", "squats", "spate") -> Color(0xFF237F9B)
+        else -> Color(0xFF247B68)
+    }
+    val icon = when {
+        key in setOf("water") || categoryKey == "WATER" -> Icons.Default.WaterDrop
+        key in setOf("yoga", "kapal bhati", "kapalbhati", "kapal bhaati") || categoryKey == "YOGA" -> Icons.Default.SelfImprovement
+        key in setOf("book reading", "reading") || categoryKey == "READING" -> Icons.Default.MenuBook
+        key == "sleep" || categoryKey == "SLEEP" -> Icons.Default.Bedtime
+        key in setOf("meal", "meals", "food") || categoryKey == "FOOD" -> Icons.Default.Restaurant
+        key in setOf("personal note", "note") || categoryKey == "NOTE" -> Icons.Default.Notes
+        key in setOf("jumping jacks", "jumping jack") -> Icons.Default.DirectionsRun
+        key in setOf("squat", "squats", "spate") -> Icons.Default.AccessibilityNew
+        key in setOf("bench press", "benchpress") -> Icons.Default.FitnessCenter
+        else -> when (categoryKey) {
+            "EXERCISE" -> Icons.Default.FitnessCenter
+            else -> Icons.Default.Category
+        }
     }
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(17.dp),
-        colors = CardDefaults.cardColors(containerColor = accent.copy(alpha = 0.10f)),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = accent.copy(alpha = 0.11f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Row(Modifier.fillMaxWidth().padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 82.dp).padding(horizontal = 11.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Box(
-                Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(accent.copy(alpha = 0.18f)),
+                Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(accent.copy(alpha = 0.17f)),
                 contentAlignment = Alignment.Center
-            ) { Icon(icon, contentDescription = title, tint = accent) }
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium, maxLines = 2)
-                Text(amountText, color = accent, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium)
-                if (durationMinutes > 0) Text("$durationMinutes मिनट", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+            ) {
+                Icon(icon, contentDescription = displayTitle, tint = accent, modifier = Modifier.size(23.dp))
+            }
+            Spacer(Modifier.width(9.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    displayTitle,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1
+                )
+                Text(
+                    amountText,
+                    color = accent,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1
+                )
+                if (durationMinutes > 0) {
+                    Text("$durationMinutes मिनट", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                }
             }
         }
     }
