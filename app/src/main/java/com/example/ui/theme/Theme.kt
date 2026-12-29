@@ -23,7 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
-val LocalQuantumDesignStyle = staticCompositionLocalOf { "Bento Grid" }
+val LocalQuantumDesignStyle = staticCompositionLocalOf { "Premium Corporate" }
 
 @Composable
 fun Modifier.quantumSurfaceModifier(): Modifier {
@@ -72,7 +72,7 @@ fun QuantumTheme(
     appTheme: String = "Navy",
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
-    designStyle: String = "Bento Grid",
+    designStyle: String = "Premium Corporate",
     content: @Composable () -> Unit,
 ) {
     val colorScheme = when {
