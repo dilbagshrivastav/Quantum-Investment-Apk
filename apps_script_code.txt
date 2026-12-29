@@ -111,7 +111,7 @@ function setQuantumAdminCredentials() {
 }
 
 function authenticateAdmin(request) {
-  var username = "admin";
+  var username = String(request.username || "").trim();
   var password = String(request.password || "");
   var props = PropertiesService.getScriptProperties();
   var savedUser = props.getProperty("QI_ADMIN_USERNAME") || "";
@@ -121,12 +121,12 @@ function authenticateAdmin(request) {
     return jsonResponse({status:"ERROR", message:"Admin login is not configured. Run 'Set Admin Login' from the Quantum Investment menu in Apps Script."});
   }
   var cache = CacheService.getScriptCache();
-  var key = "admin_login_" + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, username.toLowerCase())).substring(0, 40);
+  var key = "admin_login_" + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, (username || "missing").toLowerCase())).substring(0, 40);
   var attempts = Number(cache.get(key) || "0");
   if (attempts >= 5) return jsonResponse({status:"ERROR", message:"Too many admin login attempts. Try again in 15 minutes."});
   var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + ":" + password, Utilities.Charset.UTF_8);
   var suppliedHash = Utilities.base64Encode(digest);
-  if (suppliedHash !== savedHash) {
+  if (!username || username.toLowerCase() !== savedUser.toLowerCase() || suppliedHash !== savedHash) {
     cache.put(key, String(attempts + 1), 900);
     return jsonResponse({status:"ERROR", message:"Invalid administrator username or password."});
   }
