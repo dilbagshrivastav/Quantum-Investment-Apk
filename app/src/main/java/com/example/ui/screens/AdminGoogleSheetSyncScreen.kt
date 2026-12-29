@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.db.GoogleSheetConfigEntity
@@ -34,14 +35,13 @@ fun AdminGoogleSheetSyncScreen(
     syncMessage: String?,
     language: String = "en",
     currentAdminUsername: String = "admin",
-    currentAdminPassword: String = "admin123",
+    currentAdminPassword: String = "",
     appsScriptCode: String = "",
     onUpdateUrl: (String) -> Unit,
     onTriggerSync: () -> Unit,
     onFetchFromSheet: () -> Unit,
     onTwoWaySync: (() -> Unit)? = null,
     onInitializeSheets: (() -> Unit)? = null,
-    onPurgeDemoData: (() -> Unit)? = null,
     onClearMessage: () -> Unit,
     onUpdateAdminCredentials: ((String, String, (Boolean, String) -> Unit) -> Unit)? = null
 ) {
@@ -52,47 +52,7 @@ fun AdminGoogleSheetSyncScreen(
     var newAdminPassword by remember(currentAdminPassword) { mutableStateOf(currentAdminPassword) }
     var adminCredsResultMsg by remember { mutableStateOf<String?>(null) }
     var isCredsSuccess by remember { mutableStateOf(false) }
-    var showPurgeConfirmDialog by remember { mutableStateOf(false) }
     var showScriptCodeDialog by remember { mutableStateOf(false) }
-
-    if (showPurgeConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = { showPurgeConfirmDialog = false },
-            icon = { Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = Color.Red, modifier = Modifier.size(36.dp)) },
-            title = {
-                Text(
-                    text = if (isHindi) "सभी डेमो मेंबर्स हटाएं? (Purge Demo Data)" else "Purge All Demo Data?",
-                    fontWeight = FontWeight.Bold,
-                    color = Color.Red
-                )
-            },
-            text = {
-                Text(
-                    text = if (isHindi)
-                        "क्या आप वाकई सभी डेमो मेंबर्स (QI1002, QI1003, QI1004, QI1005, QI1006 आदि) और उनके प्लान/SIP रिकॉर्ड हटाना चाहते हैं? इससे कमीशन व आंकड़े केवल वास्तविक मेंबर्स के अनुसार सटीक हो जाएंगे।"
-                    else
-                        "Are you sure you want to permanently remove all demo member records (QI1002 - QI1006) and their plans/SIP allocations? This cleans up commission calculations for real members only.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showPurgeConfirmDialog = false
-                        onPurgeDemoData?.invoke()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.Red)
-                ) {
-                    Text(if (isHindi) "हाँ, डेमो डेटा हटाएं" else "Yes, Purge Demo Data", color = Color.White, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { showPurgeConfirmDialog = false }) {
-                    Text(if (isHindi) "रद्द करें" else "Cancel")
-                }
-            }
-        )
-    }
 
     if (showScriptCodeDialog) {
         AlertDialog(
@@ -250,6 +210,7 @@ fun AdminGoogleSheetSyncScreen(
                     leadingIcon = { Icon(Icons.Default.Key, contentDescription = null) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
                     shape = RoundedCornerShape(10.dp)
                 )
 
@@ -697,60 +658,6 @@ fun AdminGoogleSheetSyncScreen(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
-
-        // Data Cleanup Card (Purge Demo Data)
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            shape = RoundedCornerShape(20.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CleaningServices,
-                        contentDescription = null,
-                        tint = Color.Red
-                    )
-                    Text(
-                        text = if (isHindi) "🧹 डेटा सफाई (Clean Demo Records)" else "🧹 Clean Demo Records",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Red
-                    )
-                }
-
-                Text(
-                    text = if (isHindi)
-                        "यदि डेटाबेस में कोई पुराने डेमो सदस्य (QI1002 - QI1006) मौजूद हैं, तो उन्हें 1-क्लिक में हटाकर केवल असली सदस्यों का डेटा रखें ताकि कमीशन व टीम ट्री सही रहे:"
-                    else
-                        "Purge all legacy demo member records (QI1002 - QI1006) permanently to ensure clean commissions and genuine team hierarchies:",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Button(
-                    onClick = { showPurgeConfirmDialog = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.Red.copy(alpha = 0.9f)),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().height(48.dp)
-                ) {
-                    Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = Color.White)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (isHindi) "🗑️ सभी डेमो डेटा हमेशा के लिए हटाएं" else "🗑️ Purge All Demo Members & Records",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
 
         Spacer(modifier = Modifier.height(30.dp))
     }
