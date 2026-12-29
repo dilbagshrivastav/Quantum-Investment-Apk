@@ -136,6 +136,7 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
             onUpdateSheetUrl = { viewModel.updateGoogleSheetUrl(it) },
             onClearError = { viewModel.clearLoginError() },
             currentDesign = appDesign,
+            savedAdminUsername = adminUsername,
             onSelectDesign = { design -> viewModel.setAppDesign(design) }
         )
     } else {
