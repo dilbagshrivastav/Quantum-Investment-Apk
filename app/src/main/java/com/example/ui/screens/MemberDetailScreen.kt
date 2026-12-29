@@ -924,8 +924,13 @@ fun MemberDetailScreen(
                         visualTransformation = PasswordVisualTransformation(),
                         shape = RoundedCornerShape(10.dp)
                     )
+                    Text(
+                        if (isHindi) "PIN खाली छोड़ने पर मौजूदा PIN बना रहेगा। नया PIN कम से कम 4 अक्षर का रखें।" else "Leave blank to keep the existing PIN. A new PIN must be at least 4 characters.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                     if (editPinError) {
-                        Text(if (isHindi) "PIN कम से कम 4 अक्षर का होना चाहिए।" else "Member PIN must be at least 4 characters.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        Text(if (isHindi) "नया PIN कम से कम 4 अक्षर का होना चाहिए।" else "A new PIN must be at least 4 characters.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
 
                     // Status Dropdown
@@ -950,7 +955,7 @@ fun MemberDetailScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        if (editPin.trim().length < 4) {
+                        if (editPin.isNotBlank() && editPin.trim().length < 4) {
                             editPinError = true
                             return@Button
                         }
