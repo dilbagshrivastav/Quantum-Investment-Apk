@@ -938,23 +938,82 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
                 return@launch
             }
 
+            val app = getApplication<Application>()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            if (url.isBlank()) {
+                onResult(false, "Google Sheets Web App URL is not configured.")
+                return@launch
+            }
+
+            val signedInUser = _currentUser.value
             try {
-                val updatedMember = member.copy(photoUri = photoUri)
-                repository.updateMember(updatedMember)
-                if (_currentUser.value?.memberId == memberId) {
+                if (signedInUser?.isAdmin == true) {
+                    val adminToken = app.getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+                        .getString("admin_session_token", "").orEmpty()
+                    if (adminToken.isBlank()) {
+                        onResult(false, "Administrator sign-in required.")
+                        return@launch
+                    }
+                    val updatedMember = member.copy(photoUri = photoUri)
+                    repository.updateMember(updatedMember)
+                    _isSyncing.value = true
+                    val syncResult = syncManager.syncWithGoogleSheets(
+                        url,
+                        repository.getAllMembersDirect(),
+                        repository.getAllPlansDirect(),
+                        repository.getAllInstallmentsDirect(),
+                        _allWinners.value,
+                        _announcements.value,
+                        repository.getAllAssetsDirect(),
+                        repository.getAllSipTransactionsDirect(),
+                        adminToken
+                    )
+                    _isSyncing.value = false
+                    when (syncResult) {
+                        is SyncResult.Success -> {
+                            if (signedInUser.memberId == memberId) _currentUser.value = updatedMember
+                        }
+                        is SyncResult.Error -> {
+                            repository.updateMember(member)
+                            _syncMessage.value = syncResult.errorMessage
+                            onResult(false, syncResult.errorMessage)
+                            return@launch
+                        }
+                    }
+                } else {
+                    if (signedInUser?.memberId != memberId) {
+                        onResult(false, "Members can update only their own profile photo.")
+                        return@launch
+                    }
+                    val memberToken = app.getSharedPreferences("member_prefs", android.content.Context.MODE_PRIVATE)
+                        .getString("member_session_token", "").orEmpty()
+                    if (memberToken.isBlank()) {
+                        onResult(false, "Member session expired. Please sign in again.")
+                        return@launch
+                    }
+                    val result = syncManager.memberHealthAction(
+                        url,
+                        memberToken,
+                        "UPDATE_MEMBER_PHOTO",
+                        org.json.JSONObject().put("photoUri", photoUri.orEmpty())
+                    )
+                    if (result.isFailure) {
+                        onResult(false, result.exceptionOrNull()?.message ?: "Profile photo could not be saved to Google Sheets.")
+                        return@launch
+                    }
+                    val updatedMember = member.copy(photoUri = photoUri)
+                    repository.updateMember(updatedMember)
                     _currentUser.value = updatedMember
                 }
-                
-                // Auto sync photo change to Google Sheets
-                triggerGoogleSheetsSync()
 
                 val msg = if (photoUri != null) {
-                    if (_language.value == "hi") "प्रोफ़ाइल फ़ोटो सफलतापूर्वक अपडेट हो गई!" else "Profile photo updated successfully!"
+                    if (_language.value == "hi") "प्रोफ़ाइल फ़ोटो सभी डिवाइस के लिए Google Sheet में सेव हो गई।" else "Profile photo saved to Google Sheets for all devices."
                 } else {
                     if (_language.value == "hi") "प्रोफ़ाइल फ़ोटो हटा दी गई।" else "Profile photo removed."
                 }
                 onResult(true, msg)
             } catch (e: Exception) {
+                _isSyncing.value = false
                 onResult(false, e.localizedMessage ?: "Failed to update photo.")
             }
         }
