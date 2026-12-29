@@ -51,9 +51,21 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Run unit tests
-        timeout-minutes: 5
-        run: gradle testDebugUnitTest --tests com.example.ExampleUnitTest
+      - name: Run unit tests (retry transient Maven rate limits)
+        timeout-minutes: 12
+        run: |
+          for attempt in 1 2 3; do
+            echo "Unit test attempt $attempt of 3"
+            if gradle --no-configuration-cache testDebugUnitTest --tests com.example.ExampleUnitTest; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Test dependency resolution failed; waiting before retry..."
+              sleep $((attempt * 20))
+            fi
+          done
+          echo "::error::Unit tests failed after 3 attempts."
+          exit 1
 
       - name: Check production signing secrets
         id: signing
