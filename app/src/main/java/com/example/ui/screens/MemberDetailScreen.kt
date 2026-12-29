@@ -37,6 +37,7 @@ import com.example.data.db.RepaymentEntity
 import com.example.ui.components.ProgressBarWithPercentage
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.*
+import com.example.util.ProfilePhotoEncoder
 
 /**
  * MemberDetailScreen Composable
