@@ -615,7 +615,6 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                                 onFetchFromSheet = { viewModel.syncFromGoogleSheet() },
                                 onTwoWaySync = { viewModel.syncAllTwoWay() },
                                 onInitializeSheets = { viewModel.initializeAllSheetsInGoogleSheet() },
-                                onPurgeDemoData = { viewModel.purgeDemoMembers() },
                                 onClearMessage = { viewModel.clearSyncMessage() },
                                 onUpdateAdminCredentials = { newUser, newPass, callback ->
                                     viewModel.updateAdminCredentials(newUser, newPass, callback)
