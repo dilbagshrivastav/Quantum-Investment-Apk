@@ -79,6 +79,14 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/quantum-upload-key.jks"
           test -s "$RUNNER_TEMP/quantum-upload-key.jks"
 
+      - name: Validate keystore store password and alias
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/2.6-production-workspace' && steps.signing.outputs.available == 'true'
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+        run: |
+          keytool -list -keystore "$RUNNER_TEMP/quantum-upload-key.jks" -storepass "$STORE_PASSWORD" -alias upload >/dev/null
+          echo "Keystore password and upload alias validated."
+
       - name: Build signed production APK
         if: github.event_name == 'push' && github.ref == 'refs/heads/release/2.6-production-workspace' && steps.signing.outputs.available == 'true'
         env:
