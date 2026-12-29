@@ -35,12 +35,26 @@ function doGet(e) {
 }
 
 function doPost(e) {
+  var scriptLock = LockService.getScriptLock();
+  var lockAcquired = false;
   try {
     var rawData = e && e.postData && e.postData.contents ? e.postData.contents : "";
     if (!rawData && e && e.parameter && e.parameter.data) rawData = e.parameter.data;
     if (!rawData) return jsonResponse({status:"ERROR", message:"No request payload provided."});
 
     var request = JSON.parse(rawData);
+
+    // Serialize every POST operation (including member health writes and admin sync).
+    // This prevents simultaneous phones from interleaving read/modify/write operations.
+    if (!scriptLock.tryLock(30000)) {
+      return jsonResponse({
+        status:"ERROR",
+        code:"SYNC_BUSY",
+        message:"Another update is being saved. Please retry in a moment."
+      });
+    }
+    lockAcquired = true;
+
     if (request.action === "AUTH_MEMBER") return authenticateMember(request);
     if (request.action === "CHANGE_MEMBER_PIN") return changeMemberPin(request);
     if (request.action === "AUTH_ADMIN") return authenticateAdmin(request);
@@ -76,6 +90,8 @@ function doPost(e) {
     return processSyncData(SpreadsheetApp.getActiveSpreadsheet(), JSON.stringify(request));
   } catch (err) {
     return jsonResponse({status:"ERROR", message:String(err)});
+  } finally {
+    if (lockAcquired) scriptLock.releaseLock();
   }
 }
 
