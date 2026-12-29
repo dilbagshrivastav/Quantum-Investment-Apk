@@ -79,21 +79,36 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/quantum-upload-key.jks"
           test -s "$RUNNER_TEMP/quantum-upload-key.jks"
 
-      - name: Validate keystore store password and alias
-        if: github.event_name == 'push' && github.ref == 'refs/heads/release/2.6-production-workspace' && steps.signing.outputs.available == 'true'
-        env:
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-        run: |
-          keytool -list -keystore "$RUNNER_TEMP/quantum-upload-key.jks" -storepass "$STORE_PASSWORD" -alias upload >/dev/null
-          echo "Keystore password and upload alias validated."
-
-      - name: Build signed production APK
+      - name: Validate signing credentials and build production APK
         if: github.event_name == 'push' && github.ref == 'refs/heads/release/2.6-production-workspace' && steps.signing.outputs.available == 'true'
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/quantum-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle assembleRelease
+        run: |
+          set +x
+          STORE_CANDIDATES=("$STORE_PASSWORD" "$KEY_PASSWORD")
+          KEY_CANDIDATES=("$KEY_PASSWORD" "$STORE_PASSWORD")
+          VALID_STORE=""
+          for candidate in "${STORE_CANDIDATES[@]}"; do
+            if keytool -list -keystore "$KEYSTORE_PATH" -storepass "$candidate" -alias upload >/dev/null 2>&1; then
+              VALID_STORE="$candidate"
+              break
+            fi
+          done
+          if [ -z "$VALID_STORE" ]; then
+            echo "::error::Neither configured password opens the upload keystore. The existing upload key must be recovered; a new key cannot safely replace it for app updates."
+            exit 1
+          fi
+          for key_candidate in "${KEY_CANDIDATES[@]}"; do
+            echo "Trying release signing with validated keystore credentials..."
+            if STORE_PASSWORD="$VALID_STORE" KEY_PASSWORD="$key_candidate" gradle assembleRelease; then
+              echo "Signed release APK built successfully."
+              exit 0
+            fi
+          done
+          echo "::error::Keystore opened, but the private-key password did not match the upload alias."
+          exit 1
 
       - name: Verify production APK signature
         if: github.event_name == 'push' && github.ref == 'refs/heads/release/2.6-production-workspace' && steps.signing.outputs.available == 'true'
