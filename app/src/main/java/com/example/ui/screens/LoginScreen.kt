@@ -50,6 +50,7 @@ fun LoginScreen(
     onUpdateSheetUrl: (String) -> Unit,
     onClearError: () -> Unit,
     currentDesign: String = "Premium Corporate",
+    savedAdminUsername: String = "",
     onSelectDesign: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -57,7 +58,7 @@ fun LoginScreen(
     var passwordInput by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var isAdminMode by remember { mutableStateOf(false) }
-    var adminUsernameInput by remember { mutableStateOf("") }
+    var adminUsernameInput by remember(savedAdminUsername) { mutableStateOf(savedAdminUsername) }
     var adminPasswordInput by remember { mutableStateOf("") }
     var adminPasswordVisible by remember { mutableStateOf(false) }
     var showSheetUrlDialog by remember { mutableStateOf(false) }
