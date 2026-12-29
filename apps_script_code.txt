@@ -44,7 +44,7 @@ function doPost(e) {
     if (request.action === "AUTH_MEMBER") return authenticateMember(request);
     if (request.action === "CHANGE_MEMBER_PIN") return changeMemberPin(request);
     if (request.action === "AUTH_ADMIN") return authenticateAdmin(request);
-    if (request.action === "HEALTH_GET_DATA" || request.action === "HEALTH_SAVE_PROFILE" || request.action === "HEALTH_SAVE_ENTRY" || request.action === "HEALTH_DELETE_ENTRY" || request.action === "HEALTH_TRACK_USAGE" || request.action === "HEALTH_SAVE_AI_REPORT") return handleMemberHealthRequest(request);
+    if (request.action === "HEALTH_GET_DATA" || request.action === "HEALTH_SAVE_PROFILE" || request.action === "HEALTH_SAVE_ENTRY" || request.action === "HEALTH_DELETE_ENTRY" || request.action === "HEALTH_TRACK_USAGE" || request.action === "HEALTH_SAVE_AI_REPORT" || request.action === "UPDATE_MEMBER_PHOTO") return handleMemberHealthRequest(request);
     if (request.action === "HEALTH_ADMIN_OVERVIEW" || request.action === "HEALTH_ADMIN_MEMBER_REPORT") {
       if (!isValidAdminSession(request.sessionToken)) return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
       return handleAdminHealthRequest(request);
@@ -1474,6 +1474,22 @@ function handleMemberHealthRequest(request) {
   var memberId = healthMemberFromToken_(request.memberSessionToken);
   if (!memberId || !healthMemberExists_(ss, memberId)) return jsonResponse({status:"ERROR",code:"MEMBER_AUTH_REQUIRED",message:"Please sign in again to access Health & Lifestyle."});
   var action = String(request.action || "");
+  if (action === "UPDATE_MEMBER_PHOTO") {
+    var photo = String(request.photoUri || "");
+    if (photo.length > 45000) return jsonResponse({status:"ERROR",message:"Profile photo is too large for a Google Sheet cell."});
+    var memberSheet = ss.getSheetByName("Members");
+    var memberRows = memberSheet.getDataRange().getDisplayValues();
+    var headers = memberRows[0] || [];
+    var idIdx = findHeaderIndex(headers, ["memberid", "id", "memberno"], 0);
+    var photoIdx = findHeaderIndex(headers, ["photo", "photouri", "profilepic", "image", "avatar"], 7);
+    for (var pi = 1; pi < memberRows.length; pi++) {
+      if (normalizeQuantumMemberId_(memberRows[pi][idIdx]) === normalizeQuantumMemberId_(memberId)) {
+        memberSheet.getRange(pi + 1, photoIdx + 1).setValue(photo);
+        return jsonResponse({status:"SUCCESS",message:"Profile photo saved to Google Sheet for cross-device access."});
+      }
+    }
+    return jsonResponse({status:"ERROR",message:"Member account not found."});
+  }
   if (action === "HEALTH_TRACK_USAGE") {
     ss.getSheetByName("Health_Usage").appendRow(["USE_"+Utilities.getUuid(),memberId,String(request.activity || "HEALTH_OPEN"),new Date()]);
     return jsonResponse({status:"SUCCESS",message:"Usage recorded."});
