@@ -16,7 +16,7 @@ data class MemberSheetModel(
     @Json(name = "mobile") val mobile: String,                   // Sheet Column: "Mobile"
     @Json(name = "sponsorId") val sponsorId: String? = null,      // Sheet Column: "Sponsor ID"
     @Json(name = "joiningDate") val joiningDate: String,        // Sheet Column: "Joining Date"
-    @Json(name = "passwordPin") val passwordPin: String = "12345",// Sheet Column: "Password / PIN"
+    @Json(name = "passwordPin") val passwordPin: String = "",// Sheet Column: "Password / PIN"
     @Json(name = "status") val status: String = "Active",         // Sheet Column: "Status"
     @Json(name = "photoUri") val photoUri: String? = null        // Sheet Column: "Profile Pic"
 )
