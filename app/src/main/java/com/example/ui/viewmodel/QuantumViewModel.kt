@@ -133,7 +133,7 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     val language: StateFlow<String> = _language.asStateFlow()
 
     private val _appTheme = MutableStateFlow("Navy") // Existing color palette
-    private val _appDesign = MutableStateFlow("Bento Grid")
+    private val _appDesign = MutableStateFlow("Premium Corporate")
     val appDesign: StateFlow<String> = _appDesign.asStateFlow()
     val appTheme: StateFlow<String> = _appTheme.asStateFlow()
 
@@ -196,7 +196,8 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         loadSavedAdminCredentials()
         val appearancePrefs = application.getSharedPreferences("quantum_appearance", android.content.Context.MODE_PRIVATE)
         _appTheme.value = appearancePrefs.getString("color_palette", "Navy") ?: "Navy"
-        _appDesign.value = appearancePrefs.getString("design_style", "Bento Grid") ?: "Bento Grid"
+        _appDesign.value = "Premium Corporate"
+        appearancePrefs.edit().putString("design_style", "Premium Corporate").apply()
         _isDarkMode.value = appearancePrefs.getBoolean("dark_mode", false)
         loadSavedWinner()
         loadSavedAnnouncements()
@@ -600,8 +601,8 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setAppDesign(design: String) {
-        _appDesign.value = design
-        getApplication<Application>().getSharedPreferences("quantum_appearance", android.content.Context.MODE_PRIVATE).edit().putString("design_style", design).apply()
+        _appDesign.value = "Premium Corporate"
+        getApplication<Application>().getSharedPreferences("quantum_appearance", android.content.Context.MODE_PRIVATE).edit().putString("design_style", "Premium Corporate").apply()
     }
 
     fun toggleDarkMode() {
