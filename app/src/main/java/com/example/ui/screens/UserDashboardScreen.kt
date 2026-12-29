@@ -47,6 +47,7 @@ fun UserDashboardScreen(
     repayments: List<RepaymentEntity> = emptyList(),
     allMembers: List<MemberEntity> = emptyList(),
     tradingCommissions: List<com.example.ui.viewmodel.TradingCommissionModel> = emptyList(),
+    schemeCommissions: List<com.example.ui.viewmodel.SchemeCommissionModel> = emptyList(),
     thisMonthWinner: WinnerModel? = null,
     allWinners: List<WinnerModel> = emptyList(),
     language: String,
@@ -754,7 +755,53 @@ fun UserDashboardScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // 6. 3-LEVEL REFERRAL COMMISSION VISUAL SUMMARY CARD (₹50, ₹30, ₹20)
+        // ₹500 Plan Commission is displayed separately from Trading Referral Commission.
+        val memberPlanCommissionEntries = remember(schemeCommissions, user.memberId) {
+            schemeCommissions.filter { it.memberId.equals(user.memberId, ignoreCase = true) }
+        }
+        val planCommissionEarned = memberPlanCommissionEntries.filter { it.entryType.equals("EARNED", ignoreCase = true) }.sumOf { it.amount }
+        val planCommissionPaid = memberPlanCommissionEntries.filter { it.entryType.equals("PAID", ignoreCase = true) }.sumOf { it.amount }
+        val planCommissionBalance = (planCommissionEarned - planCommissionPaid).coerceAtLeast(0.0)
+
+        Card(
+            modifier = Modifier.fillMaxWidth().testTag("plan_commission_summary_card"),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, GoldAccent.copy(alpha = 0.45f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = if (isHindi) "₹500 प्लान कमीशन" else "₹500 Plan Commission",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = NavyPrimary
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Text(if (isHindi) "कुल अर्जित" else "Earned", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("₹$planCommissionEarned", fontWeight = FontWeight.Bold, color = NavyPrimary)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(if (isHindi) "भुगतान" else "Paid", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("₹$planCommissionPaid", fontWeight = FontWeight.Bold, color = EmeraldPaid)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(if (isHindi) "बैलेंस" else "Balance", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("₹$planCommissionBalance", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                Text(
+                    text = if (isHindi) "प्रति योग्य प्लान: L1 ₹50 · L2 ₹30 · L3 ₹20। यह ट्रेडिंग कमीशन से अलग है।" else "Per qualifying plan: L1 ₹50 · L2 ₹30 · L3 ₹20. Kept separate from Trading Commission.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        // Trading referral commission summary (separate from ₹500 Plan Commission).
         val level1Members = remember(allMembers, user.memberId) {
             allMembers.filter { it.sponsorId == user.memberId && !it.isAdmin }
         }
@@ -820,7 +867,7 @@ fun UserDashboardScreen(
                         }
                         Column {
                             Text(
-                                text = if (isHindi) "💰 3-स्तरीय रेफरल कमीशन" else "💰 3-Level Referral Commission",
+                                text = if (isHindi) "💰 ट्रेडिंग रेफरल कमीशन" else "💰 Trading Referral Commission",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = NavyPrimary
@@ -944,8 +991,8 @@ fun UserDashboardScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = if (isHindi) "💡 ट्रेडिंग रेफरल पूल: L1 50% | L2 30% | L3 20%। Paid और Pending रकम Sheet रिकॉर्ड से हैं।"
-                        else "💡 Commission Rule: Direct L1 = ₹50/member | L2 = ₹30/member | L3 = ₹20/member",
+                        text = if (isHindi) "💡 ट्रेडिंग रेफरल पूल का वितरण: L1 50% | L2 30% | L3 20%। Paid और Pending रकम ट्रेडिंग शीट से हैं।"
+                        else "💡 Trading referral pool split: L1 50% | L2 30% | L3 20%. Paid and pending amounts come from Trading Sheet records.",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
