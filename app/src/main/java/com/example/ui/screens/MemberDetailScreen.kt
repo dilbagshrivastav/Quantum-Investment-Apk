@@ -37,8 +37,6 @@ import com.example.data.db.RepaymentEntity
 import com.example.ui.components.ProgressBarWithPercentage
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.*
-import java.io.File
-import java.io.FileOutputStream
 
 /**
  * MemberDetailScreen Composable
@@ -75,25 +73,13 @@ fun MemberDetailScreen(
     var showDeletePlanDialog by remember { mutableStateOf<PlanEntity?>(null) }
     var showMemberStatusMenu by remember { mutableStateOf(false) }
 
-    // Image Picker Launcher for Member Photo
+    // Encode photos for cross-device access through the Google Sheet.
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
-            try {
-                val inputStream = context.contentResolver.openInputStream(uri)
-                val internalFile = File(context.filesDir, "profile_${member.memberId}_${System.currentTimeMillis()}.jpg")
-                val outputStream = FileOutputStream(internalFile)
-                inputStream?.use { input ->
-                    outputStream.use { output ->
-                        input.copyTo(output)
-                    }
-                }
-                val persistentUri = Uri.fromFile(internalFile).toString()
-                onUpdatePhoto?.invoke(member, persistentUri)
-            } catch (e: Exception) {
-                onUpdatePhoto?.invoke(member, uri.toString())
-            }
+            val encodedPhoto = ProfilePhotoEncoder.encode(context, uri)
+            if (encodedPhoto != null) onUpdatePhoto?.invoke(member, encodedPhoto)
         }
     }
 
