@@ -1245,6 +1245,9 @@ class GoogleSheetsSyncManager {
               var memberTradingCommissions = (sharedData.tradingCommissions || []).filter(function(item) {
                 return String(item.referrerMemberId || "").trim().toLowerCase() === matched.memberId.toLowerCase();
               });
+              var memberSchemeCommissions = (sharedData.schemeCommissions || []).filter(function(item) {
+                return String(item.memberId || "").trim().toLowerCase() === matched.memberId.toLowerCase();
+              });
               return jsonResponse({
                 status:"SUCCESS",
                 authenticated:true,
@@ -1257,7 +1260,8 @@ class GoogleSheetsSyncManager {
                 assets:sharedData.assets || [],
                 sip_transactions:memberSipTransactions,
                 tradingTrades:memberTradingTrades,
-                tradingCommissions:memberTradingCommissions
+                tradingCommissions:memberTradingCommissions,
+                schemeCommissions:memberSchemeCommissions
               });
             }
             
