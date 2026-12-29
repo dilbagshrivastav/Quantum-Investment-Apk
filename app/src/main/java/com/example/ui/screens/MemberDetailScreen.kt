@@ -25,6 +25,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -838,6 +839,7 @@ fun MemberDetailScreen(
         var editJoiningDate by remember { mutableStateOf(member.joiningDate) }
         var editStatus by remember { mutableStateOf(member.status) }
         var editPin by remember { mutableStateOf(member.passwordPin) }
+        var editPinError by remember { mutableStateOf(false) }
         var editPhotoUri by remember { mutableStateOf(member.photoUri ?: "") }
 
         AlertDialog(
@@ -914,13 +916,17 @@ fun MemberDetailScreen(
                     // Password / PIN
                     OutlinedTextField(
                         value = editPin,
-                        onValueChange = { editPin = it },
+                        onValueChange = { editPin = it; editPinError = false },
                         label = { Text(if (isHindi) "पासवर्ड / PIN" else "Password / PIN") },
                         leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
                         shape = RoundedCornerShape(10.dp)
                     )
+                    if (editPinError) {
+                        Text(if (isHindi) "PIN कम से कम 4 अक्षर का होना चाहिए।" else "Member PIN must be at least 4 characters.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
 
                     // Status Dropdown
                     Row(
@@ -944,6 +950,10 @@ fun MemberDetailScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        if (editPin.trim().length < 4) {
+                            editPinError = true
+                            return@Button
+                        }
                         onEditMember(
                             member,
                             editName.trim(),
@@ -951,7 +961,7 @@ fun MemberDetailScreen(
                             editSponsorId.trim().ifBlank { null },
                             editJoiningDate.trim(),
                             editStatus,
-                            editPin.trim().ifBlank { "12345" },
+                            editPin.trim(),
                             editPhotoUri.trim().ifBlank { null }
                         )
                         showEditProfileDialog = false
