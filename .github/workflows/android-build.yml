@@ -63,7 +63,7 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             echo "Unit test attempt $attempt of 3"
-            if gradle --no-configuration-cache testDebugUnitTest --tests com.example.ExampleUnitTest; then
+            if gradle --no-configuration-cache testDebugUnitTest; then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
