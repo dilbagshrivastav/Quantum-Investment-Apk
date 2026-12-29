@@ -690,6 +690,7 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                                 repayments = allRepayments,
                                 allMembers = memberDownlineMembers + user,
                                 tradingCommissions = tradingCommissions,
+                                schemeCommissions = schemeCommissions,
                                 thisMonthWinner = thisMonthWinner,
                                 allWinners = allWinners,
                                 language = language,
