@@ -600,17 +600,23 @@ fun UserPortfolioScreen(
                                 }
                                 // Add current value as final point
                                 dataPoints.add(currentValue)
-                            } else {
-                                dataPoints.addAll(listOf(0.0, 10.0, 30.0, 60.0, 100.0)) // Placeholder if no txns
                             }
 
-                            com.example.ui.components.CorporateLineChart(
-                                dataPoints = dataPoints,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(120.dp)
-                                    .padding(vertical = 8.dp)
-                            )
+                            if (dataPoints.isNotEmpty()) {
+                                com.example.ui.components.CorporateLineChart(
+                                    dataPoints = dataPoints,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(120.dp)
+                                        .padding(vertical = 8.dp)
+                                )
+                            } else {
+                                Text(
+                                    text = if (isHindi) "अभी पोर्टफोलियो ट्रेंड दिखाने के लिए खरीद रिकॉर्ड उपलब्ध नहीं हैं।" else "No purchase records are available yet to show a portfolio trend.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
                         }
                     }
                 }
