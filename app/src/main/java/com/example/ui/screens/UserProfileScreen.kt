@@ -1,9 +1,6 @@
 package com.example.ui.screens
 
 import android.net.Uri
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -38,7 +35,7 @@ import com.example.ui.components.StatusBadge
 import com.example.ui.theme.EmeraldPaid
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.NavyPrimary
-import java.io.ByteArrayOutputStream
+import com.example.util.ProfilePhotoEncoder
 
 @Composable
 fun UserProfileScreen(
@@ -76,7 +73,7 @@ fun UserProfileScreen(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
-            val encodedPhoto = encodeProfilePhoto(context, uri)
+            val encodedPhoto = ProfilePhotoEncoder.encode(context, uri)
             if (encodedPhoto == null) {
                 isPhotoSuccess = false
                 photoResultMsg = if (isHindi) "फोटो छोटी करके सेव नहीं हो सकी। कृपया दूसरी फोटो चुनें।" else "The photo could not be compressed to a Sheet-safe size. Please choose another image."
@@ -746,35 +743,3 @@ private fun ThemeColorOptionChip(
 }
 
 
-private fun encodeProfilePhoto(context: android.content.Context, uri: Uri): String? {
-    return try {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-
-        var sampleSize = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > 640) sampleSize *= 2
-        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        val source = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
-        val scale = minOf(1f, 320f / maxOf(source.width, source.height))
-        val bitmap = if (scale < 1f) {
-            Bitmap.createScaledBitmap(source, (source.width * scale).toInt().coerceAtLeast(1), (source.height * scale).toInt().coerceAtLeast(1), true)
-        } else source
-
-        var result: String? = null
-        for (quality in listOf(72, 64, 56, 48, 40)) {
-            val output = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)
-            val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
-            if (encoded.length <= 44_000) {
-                result = "data:image/jpeg;base64," + encoded
-                break
-            }
-        }
-        if (bitmap !== source) bitmap.recycle()
-        source.recycle()
-        result
-    } catch (_: Exception) {
-        null
-    }
-}
