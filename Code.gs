@@ -687,6 +687,9 @@ function authenticateMember(request) {
   var memberTradingCommissions = (sharedData.tradingCommissions || []).filter(function(item) {
     return normalizeDownlineId(item.referrerMemberId) === normalizeDownlineId(matched.memberId);
   });
+  var memberSchemeCommissions = (sharedData.schemeCommissions || []).filter(function(item) {
+    return normalizeDownlineId(item.memberId) === normalizeDownlineId(matched.memberId);
+  });
   ensureHealthSheets_(ss);
   ss.getSheetByName("Health_Usage").appendRow(["USE_"+Utilities.getUuid(),matched.memberId,"APP_LOGIN",new Date()]);
   var memberSessionToken = Utilities.getUuid() + Utilities.getUuid();
@@ -709,7 +712,8 @@ function authenticateMember(request) {
     assets:sharedData.assets || [],
     sip_transactions:memberSipTransactions,
     tradingTrades:memberTradingTrades,
-    tradingCommissions:memberTradingCommissions
+    tradingCommissions:memberTradingCommissions,
+    schemeCommissions:memberSchemeCommissions
   });
 }
 
