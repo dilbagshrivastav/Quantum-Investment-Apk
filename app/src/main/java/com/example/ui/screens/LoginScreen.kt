@@ -220,43 +220,73 @@ fun LoginScreen(
                     Spacer(modifier = Modifier.height(16.dp))
                 }
 
-                OutlinedTextField(
-                    value = memberIdInput,
-                    onValueChange = { memberIdInput = it; onClearError() },
-                    label = { Text(if (isHindi) "सदस्य ID / मोबाइल / नाम (एडमिन के लिए खाली छोड़ें)" else "Member ID / Mobile / Name (leave blank for Admin)") },
-                    leadingIcon = { Icon(Icons.Default.Badge, contentDescription = null, tint = NavyPrimary) },
-                    modifier = Modifier.fillMaxWidth().testTag("member_id_input"),
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp)
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                OutlinedTextField(
-                    value = passwordInput,
-                    onValueChange = { passwordInput = it; onClearError() },
-                    label = { Text(if (isHindi) "पासवर्ड / PIN *" else "Password / PIN *") },
-                    leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = NavyPrimary) },
-                    trailingIcon = {
-                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                            Icon(
-                                imageVector = if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                contentDescription = if (passwordVisible) "Hide password" else "Show password"
-                            )
-                        }
-                    },
-                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth().testTag("member_pin_input"),
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp)
-                )
+                if (isAdminMode) {
+                    OutlinedTextField(
+                        value = adminUsernameInput,
+                        onValueChange = { adminUsernameInput = it; onClearError() },
+                        label = { Text(if (isHindi) "एडमिन यूजरनेम *" else "Admin Username *") },
+                        leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, tint = NavyPrimary) },
+                        modifier = Modifier.fillMaxWidth().testTag("admin_username_input"),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    OutlinedTextField(
+                        value = adminPasswordInput,
+                        onValueChange = { adminPasswordInput = it; onClearError() },
+                        label = { Text(if (isHindi) "एडमिन पासवर्ड *" else "Admin Password *") },
+                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = NavyPrimary) },
+                        trailingIcon = {
+                            IconButton(onClick = { adminPasswordVisible = !adminPasswordVisible }) {
+                                Icon(
+                                    imageVector = if (adminPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                    contentDescription = if (adminPasswordVisible) "Hide password" else "Show password"
+                                )
+                            }
+                        },
+                        visualTransformation = if (adminPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth().testTag("admin_password_input"),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = memberIdInput,
+                        onValueChange = { memberIdInput = it; onClearError() },
+                        label = { Text(if (isHindi) "सदस्य ID / मोबाइल / नाम" else "Member ID / Mobile / Name") },
+                        leadingIcon = { Icon(Icons.Default.Badge, contentDescription = null, tint = NavyPrimary) },
+                        modifier = Modifier.fillMaxWidth().testTag("member_id_input"),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    OutlinedTextField(
+                        value = passwordInput,
+                        onValueChange = { passwordInput = it; onClearError() },
+                        label = { Text(if (isHindi) "पासवर्ड / PIN *" else "Password / PIN *") },
+                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = NavyPrimary) },
+                        trailingIcon = {
+                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                Icon(
+                                    imageVector = if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                    contentDescription = if (passwordVisible) "Hide password" else "Show password"
+                                )
+                            }
+                        },
+                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth().testTag("member_pin_input"),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Button(
                     onClick = {
-                        if (memberIdInput.isBlank()) onLoginAdmin("", passwordInput)
+                        if (isAdminMode) onLoginAdmin(adminUsernameInput.trim(), adminPasswordInput)
                         else onLoginUser(memberIdInput, passwordInput)
                     },
                     modifier = Modifier.fillMaxWidth().height(52.dp).testTag("login_submit_button"),
@@ -266,6 +296,21 @@ fun LoginScreen(
                     Icon(Icons.Default.Login, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(if (isHindi) "लॉगिन करें" else "Sign In", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+                TextButton(
+                    onClick = {
+                        isAdminMode = !isAdminMode
+                        onClearError()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        if (isAdminMode) {
+                            if (isHindi) "सदस्य लॉगिन पर वापस जाएं" else "Switch to Member Login"
+                        } else {
+                            if (isHindi) "एडमिन लॉगिन" else "Admin Login"
+                        }
+                    )
                 }
             }
         }
