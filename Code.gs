@@ -44,7 +44,7 @@ function doPost(e) {
     if (request.action === "AUTH_MEMBER") return authenticateMember(request);
     if (request.action === "CHANGE_MEMBER_PIN") return changeMemberPin(request);
     if (request.action === "AUTH_ADMIN") return authenticateAdmin(request);
-    if (request.action === "HEALTH_GET_DATA" || request.action === "HEALTH_SAVE_PROFILE" || request.action === "HEALTH_SAVE_ENTRY" || request.action === "HEALTH_DELETE_ENTRY" || request.action === "HEALTH_TRACK_USAGE" || request.action === "HEALTH_SAVE_AI_REPORT" || request.action === "UPDATE_MEMBER_PHOTO") return handleMemberHealthRequest(request);
+    if (request.action === "PLANNER_GET_DATA" || request.action === "PLANNER_SAVE_DATA") return handleMemberPlannerRequest(request);\n    if (request.action === "HEALTH_GET_DATA" || request.action === "HEALTH_SAVE_PROFILE" || request.action === "HEALTH_SAVE_ENTRY" || request.action === "HEALTH_DELETE_ENTRY" || request.action === "HEALTH_TRACK_USAGE" || request.action === "HEALTH_SAVE_AI_REPORT" || request.action === "UPDATE_MEMBER_PHOTO") return handleMemberHealthRequest(request);
     if (request.action === "HEALTH_ADMIN_OVERVIEW" || request.action === "HEALTH_ADMIN_MEMBER_REPORT") {
       if (!isValidAdminSession(request.sessionToken)) return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
       return handleAdminHealthRequest(request);
@@ -1468,6 +1468,47 @@ function healthUpsertById_(sheet, id, row) {
   }
   sheet.appendRow(row);
 }
+function ensureLifePlannerSheet_(ss) {
+  var sheet = ss.getSheetByName("Life_Planner");
+  if (!sheet) sheet = ss.insertSheet("Life_Planner");
+  if (sheet.getLastRow() === 0) sheet.appendRow(["MemberID", "PlannerJSON", "UpdatedAt"]);
+  return sheet;
+}
+
+function handleMemberPlannerRequest(request) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var memberId = healthMemberFromToken_(request.memberSessionToken);
+  if (!memberId || !healthMemberExists_(ss, memberId)) {
+    return jsonResponse({status:"ERROR",code:"MEMBER_AUTH_REQUIRED",message:"Please sign in again to access your Life Planner."});
+  }
+  var sheet = ensureLifePlannerSheet_(ss);
+  var rows = sheet.getDataRange().getValues();
+  var targetRow = -1;
+  for (var i = 1; i < rows.length; i++) {
+    if (normalizeQuantumMemberId_(rows[i][0]) === normalizeQuantumMemberId_(memberId)) {
+      targetRow = i + 1;
+      break;
+    }
+  }
+  if (request.action === "PLANNER_GET_DATA") {
+    return jsonResponse({status:"SUCCESS",data:targetRow > 0 ? String(rows[targetRow - 1][1] || "") : ""});
+  }
+  var data = String(request.data || "");
+  if (!data || data.length > 45000) {
+    return jsonResponse({status:"ERROR",message:"Planner data is empty or exceeds the safe storage limit."});
+  }
+  try {
+    var parsed = JSON.parse(data);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Invalid planner object");
+  } catch (e) {
+    return jsonResponse({status:"ERROR",message:"Planner data format is invalid."});
+  }
+  var record = [memberId, data, new Date()];
+  if (targetRow > 0) sheet.getRange(targetRow, 1, 1, record.length).setValues([record]);
+  else sheet.appendRow(record);
+  return jsonResponse({status:"SUCCESS",message:"Life Planner saved to Google Sheet."});
+}
+
 function handleMemberHealthRequest(request) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   ensureHealthSheets_(ss);
