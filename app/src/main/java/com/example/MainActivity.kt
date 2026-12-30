@@ -107,7 +107,7 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
     var showAdminAssetScreen by remember { mutableStateOf(false) }
     var showAdminMoreSheet by remember { mutableStateOf(false) }
 
-    // User Panel Navigation Tab (0 = Dashboard, 1 = My Team, 2 = Profile)
+    // Member destinations: 0 Home, 1 Finance hub, 2 Personal hub, 3 Profile; 4-9 are feature pages.
     var userTab by remember { mutableIntStateOf(0) }
 
     // Admin tabs 0-2 are pinned; tabs 3-9 are available from More.
@@ -254,164 +254,37 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                         }
                     }
                 } else {
-                    // User Bottom Navigation Bar
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = Color.White
-                    ) {
+                    // Four primary member destinations: Home, Finance, Personal and Profile.
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.primary, contentColor = Color.White) {
                         NavigationBarItem(
                             selected = userTab == 0 && !showPlanHistoryScreen && !showUserPortfolioScreen,
-                            onClick = {
-                                userTab = 0
-                                showPlanHistoryScreen = false
-                                showUserPortfolioScreen = false
-                            },
+                            onClick = { userTab = 0; showPlanHistoryScreen = false; showUserPortfolioScreen = false },
                             icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                            label = { Text(if (isHindi) "मुख्य पृष्ठ" else "Dashboard", fontSize = 10.sp) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.secondary,
-                                indicatorColor = MaterialTheme.colorScheme.secondary,
-                                unselectedIconColor = Color.LightGray,
-                                unselectedTextColor = Color.LightGray
-                            ),
-                            modifier = Modifier.testTag("user_nav_dashboard")
+                            label = { Text(if (isHindi) "Home" else "Home", fontSize = 11.sp) },
+                            modifier = Modifier.testTag("user_nav_home")
                         )
-
                         NavigationBarItem(
-                            selected = userTab == 1 && !showPlanHistoryScreen && !showUserPortfolioScreen,
-                            onClick = {
-                                userTab = 1
-                                showPlanHistoryScreen = false
-                                showUserPortfolioScreen = false
-                            },
-                            icon = { Icon(Icons.Default.TrendingUp, contentDescription = null) },
-                            label = { Text(if (isHindi) "SIP वेल्थ" else "SIP & Wealth", fontSize = 10.sp) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.secondary,
-                                indicatorColor = MaterialTheme.colorScheme.secondary,
-                                unselectedIconColor = Color.LightGray,
-                                unselectedTextColor = Color.LightGray
-                            ),
-                            modifier = Modifier.testTag("user_nav_sip")
+                            selected = userTab == 1 || userTab in 4..7 || showPlanHistoryScreen || showUserPortfolioScreen,
+                            onClick = { userTab = 1; showPlanHistoryScreen = false; showUserPortfolioScreen = false },
+                            icon = { Icon(Icons.Default.AccountBalanceWallet, contentDescription = null) },
+                            label = { Text("Finance", fontSize = 11.sp) },
+                            modifier = Modifier.testTag("user_nav_finance")
                         )
-
                         NavigationBarItem(
-                            selected = userTab == 2 && !showPlanHistoryScreen && !showUserPortfolioScreen,
-                            onClick = {
-                                userTab = 2
-                                showPlanHistoryScreen = false
-                                showUserPortfolioScreen = false
-                            },
-                            icon = { Icon(Icons.Default.Group, contentDescription = null) },
-                            label = { Text(if (isHindi) "मेरी टीम" else "My Team", fontSize = 10.sp) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.secondary,
-                                indicatorColor = MaterialTheme.colorScheme.secondary,
-                                unselectedIconColor = Color.LightGray,
-                                unselectedTextColor = Color.LightGray
-                            ),
-                            modifier = Modifier.testTag("user_nav_team")
+                            selected = userTab == 2 || userTab == 8 || userTab == 9,
+                            onClick = { userTab = 2; showPlanHistoryScreen = false; showUserPortfolioScreen = false },
+                            icon = { Icon(Icons.Default.Spa, contentDescription = null) },
+                            label = { Text("Personal", fontSize = 11.sp) },
+                            modifier = Modifier.testTag("user_nav_personal")
                         )
-
                         NavigationBarItem(
-                            selected = userTab == 4 && !showPlanHistoryScreen && !showUserPortfolioScreen,
-                            onClick = {
-                                userTab = 4
-                                showPlanHistoryScreen = false
-                                showUserPortfolioScreen = false
-                            },
-                            icon = { Icon(Icons.Default.Calculate, contentDescription = null) },
-                            label = { Text(if (isHindi) "कैलकुलेटर" else "Calculators", fontSize = 10.sp) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.secondary,
-                                indicatorColor = MaterialTheme.colorScheme.secondary,
-                                unselectedIconColor = Color.LightGray,
-                                unselectedTextColor = Color.LightGray
-                            ),
-                            modifier = Modifier.testTag("user_nav_calculators")
-                        )
-
-                        NavigationBarItem(
-                            selected = userTab == 5 && !showPlanHistoryScreen && !showUserPortfolioScreen,
-                            onClick = {
-                                userTab = 5
-                                showPlanHistoryScreen = false
-                                showUserPortfolioScreen = false
-                            },
-                            icon = { Icon(Icons.Default.ShowChart, contentDescription = null) },
-                            label = { Text(if (isHindi) "ट्रेडिंग" else "Trading", fontSize = 10.sp) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.secondary,
-                                indicatorColor = MaterialTheme.colorScheme.secondary,
-                                unselectedIconColor = Color.LightGray,
-                                unselectedTextColor = Color.LightGray
-                            ),
-                            modifier = Modifier.testTag("user_nav_trading")
-                        )
-
-                        NavigationBarItem(
-                            selected = userTab == 6 && !showPlanHistoryScreen && !showUserPortfolioScreen,
-                            onClick = {
-                                userTab = 6
-                                showPlanHistoryScreen = false
-                                showUserPortfolioScreen = false
-                            },
-                            icon = { Icon(Icons.Default.Favorite, contentDescription = null) },
-                            label = { Text(if (isHindi) "हेल्थ" else "Health", fontSize = 10.sp) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.secondary,
-                                indicatorColor = MaterialTheme.colorScheme.secondary,
-                                unselectedIconColor = Color.LightGray,
-                                unselectedTextColor = Color.LightGray
-                            ),
-                            modifier = Modifier.testTag("user_nav_health")
-                        )
-
-                        NavigationBarItem(
-                            selected = userTab == 7 && !showPlanHistoryScreen && !showUserPortfolioScreen,
-                            onClick = {
-                                userTab = 7
-                                showPlanHistoryScreen = false
-                                showUserPortfolioScreen = false
-                            },
-                            icon = { Icon(Icons.Default.EventNote, contentDescription = null) },
-                            label = { Text(if (isHindi) "प्लानर" else "Planner", fontSize = 10.sp) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.secondary,
-                                indicatorColor = MaterialTheme.colorScheme.secondary,
-                                unselectedIconColor = Color.LightGray,
-                                unselectedTextColor = Color.LightGray
-                            ),
-                            modifier = Modifier.testTag("user_nav_planner")
-                        )
-
-                        NavigationBarItem(
-                            selected = userTab == 3 && !showPlanHistoryScreen && !showUserPortfolioScreen,
-                            onClick = {
-                                userTab = 3
-                                showPlanHistoryScreen = false
-                                showUserPortfolioScreen = false
-                            },
+                            selected = userTab == 3,
+                            onClick = { userTab = 3; showPlanHistoryScreen = false; showUserPortfolioScreen = false },
                             icon = { Icon(Icons.Default.Person, contentDescription = null) },
-                            label = { Text(if (isHindi) "प्रोफ़ाइल" else "My Profile", fontSize = 10.sp) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.secondary,
-                                indicatorColor = MaterialTheme.colorScheme.secondary,
-                                unselectedIconColor = Color.LightGray,
-                                unselectedTextColor = Color.LightGray
-                            ),
+                            label = { Text(if (isHindi) "प्रोफ़ाइल" else "Profile", fontSize = 11.sp) },
                             modifier = Modifier.testTag("user_nav_profile")
                         )
                     }
-                }
             }
         ) { innerPadding ->
             Box(
@@ -727,52 +600,22 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                                 onSelectPlan = { planId -> viewModel.setSelectedPlan(planId) },
                                 onMonthClick = { inst -> selectedInstallmentForDetail = inst },
                                 onViewPlanHistory = { showPlanHistoryScreen = true },
-                                onNavigateToPortfolio = { userTab = 1 }
+                                onNavigateToPortfolio = { userTab = 4 }
                             )
-
-                            1 -> UserPortfolioScreen(
-                                viewModel = viewModel,
-                                memberId = user.memberId,
-                                onBack = null
-                            )
-
-                            2 -> UserMyTeamScreen(
-                                user = user,
-                                teamMembers = memberDownlineMembers,
-                                allMembers = memberDownlineMembers + user,
-                                allInstallments = allInstallments,
-                                allPlans = allPlans,
-                                tradingCommissions = tradingCommissions,
-                                language = language
-                            )
-
-                            4 -> CalculatorsScreen(language = language)
-
-                            6 -> HealthLifestyleScreen(
-                                viewModel = viewModel,
-                                memberId = user.memberId,
-                                language = language
-                            )
-
-                            7 -> LifePlanner2027Screen(
-                                memberId = user.memberId,
-                                language = language,
-                                onLoadData = { callback -> viewModel.loadLifePlannerData(user.memberId, callback) },
-                                onSaveData = { json -> viewModel.saveLifePlannerData(user.memberId, json) }
-                            )
-
-                            5 -> MemberTradingStatementScreen(
-                                member = user,
-                                trades = tradingTrades.filter { it.memberId.equals(user.memberId, true) || it.clientId.equals(user.memberId, true) },
-                                commissions = tradingCommissions.filter {
-                                    it.referrerMemberId.trim().lowercase()
-                                        .replace(Regex("[\\s\\u00A0-]+"), "").removePrefix("qi") ==
-                                        user.memberId.trim().lowercase()
-                                            .replace(Regex("[\\s\\u00A0-]+"), "").removePrefix("qi")
-                                },
-                                language = language
-                            )
-
+                            1 -> FinanceHomeScreen(onOpen = { destination ->
+                                when (destination) {
+                                    "plan" -> showPlanHistoryScreen = true
+                                    "portfolio" -> userTab = 4
+                                    "commission" -> userTab = 5
+                                    "trading" -> userTab = 7
+                                    "payments" -> showPlanHistoryScreen = true
+                                    "statement" -> userTab = 7
+                                    "calculator" -> userTab = 6
+                                }
+                            })
+                            2 -> PersonalHomeScreen(memberName = user.name, onOpen = { destination ->
+                                userTab = if (destination == "health") 8 else 9
+                            })
                             3 -> UserProfileScreen(
                                 user = user,
                                 language = language,
@@ -790,15 +633,36 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                                     viewModel.updateMemberPhoto(memberId, photoUri, callback)
                                 },
                                 onUpdateProfile = { memberId, newName, newMobile, newSponsorId, callback ->
-                                    viewModel.updateMemberProfile(
-                                        memberId = memberId,
-                                        newName = newName,
-                                        newMobile = newMobile,
-                                        newSponsorId = newSponsorId,
-                                        onResult = callback
-                                    )
+                                    viewModel.updateMemberProfile(memberId, newName, newMobile, newSponsorId, onResult = callback)
                                 },
                                 onLogout = { viewModel.logout() }
+                            )
+                            4 -> UserPortfolioScreen(viewModel = viewModel, memberId = user.memberId, onBack = null)
+                            5 -> UserMyTeamScreen(
+                                user = user,
+                                teamMembers = memberDownlineMembers,
+                                allMembers = memberDownlineMembers + user,
+                                allInstallments = allInstallments,
+                                allPlans = allPlans,
+                                tradingCommissions = tradingCommissions,
+                                language = language
+                            )
+                            6 -> CalculatorsScreen(language = language)
+                            7 -> MemberTradingStatementScreen(
+                                member = user,
+                                trades = tradingTrades.filter { it.memberId.equals(user.memberId, true) || it.clientId.equals(user.memberId, true) },
+                                commissions = tradingCommissions.filter {
+                                    it.referrerMemberId.trim().lowercase().replace(Regex("[\\s\\u00A0-]+"), "").removePrefix("qi") ==
+                                        user.memberId.trim().lowercase().replace(Regex("[\\s\\u00A0-]+"), "").removePrefix("qi")
+                                },
+                                language = language
+                            )
+                            8 -> HealthLifestyleScreen(viewModel = viewModel, memberId = user.memberId, language = language)
+                            9 -> LifePlanner2027Screen(
+                                memberId = user.memberId,
+                                language = language,
+                                onLoadData = { callback -> viewModel.loadLifePlannerData(user.memberId, callback) },
+                                onSaveData = { json -> viewModel.saveLifePlannerData(user.memberId, json) }
                             )
                         }
                     }
