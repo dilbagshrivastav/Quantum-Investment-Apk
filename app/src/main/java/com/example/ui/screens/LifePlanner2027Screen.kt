@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,6 +111,10 @@ fun LifePlanner2027Screen(memberId: String, language: String = "en", onLoadData:
     var remoteLoaded by remember(memberId) { mutableStateOf(false) }
     var page by remember { mutableStateOf("Today") }
     var drawerOpen by remember { mutableStateOf(false) }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    LaunchedEffect(drawerOpen) {
+        if (drawerOpen) drawerState.open() else drawerState.close()
+    }
     var todoDraft by remember { mutableStateOf("") }
     var todoEditing by remember { mutableIntStateOf(-1) }
     var showTodoDialog by remember { mutableStateOf(false) }
