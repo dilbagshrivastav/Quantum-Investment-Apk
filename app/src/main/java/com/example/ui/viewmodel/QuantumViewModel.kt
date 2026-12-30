@@ -2207,6 +2207,29 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     }
 
 
+    fun loadLifePlannerData(memberId: String, onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val token = app.getSharedPreferences("member_prefs", android.content.Context.MODE_PRIVATE)
+                .getString("member_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            if (token.isBlank() || url.isBlank()) { onResult(null); return@launch }
+            val result = syncManager.memberHealthAction(url, token, "PLANNER_GET_DATA")
+            onResult(result.getOrNull()?.optString("data")?.takeIf { it.isNotBlank() && it != "null" })
+        }
+    }
+
+    fun saveLifePlannerData(memberId: String, data: String) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val token = app.getSharedPreferences("member_prefs", android.content.Context.MODE_PRIVATE)
+                .getString("member_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            if (token.isBlank() || url.isBlank()) return@launch
+            syncManager.memberHealthAction(url, token, "PLANNER_SAVE_DATA", org.json.JSONObject().put("data", data))
+        }
+    }
+
     fun loadMemberHealth(memberId: String) {
         viewModelScope.launch {
             val app = getApplication<Application>()
