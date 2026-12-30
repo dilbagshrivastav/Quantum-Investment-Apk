@@ -42,7 +42,7 @@ private fun adminMoreItems(isHindi: Boolean) = listOf(
     AdminMoreItem(8, if (isHindi) "₹500 प्लान कमीशन" else "₹500 Plan Commission", Icons.Default.AccountTree, "admin_nav_commission"),
     AdminMoreItem(10, if (isHindi) "ट्रेडिंग" else "Trading", Icons.Default.ShowChart, "admin_nav_trading"),
     AdminMoreItem(11, if (isHindi) "हेल्थ रिपोर्ट" else "Health Reports", Icons.Default.Favorite, "admin_nav_health"),
-    AdminMoreItem(12, if (isHindi) "रजिस्ट्रेशन" else "Registrations", Icons.Default.Approval, "admin_nav_registrations")
+    AdminMoreItem(12, if (isHindi) "रजिस्ट्रेशन" else "Registrations", Icons.Default.PersonAdd, "admin_nav_registrations")
 )
 
 class MainActivity : ComponentActivity() {
