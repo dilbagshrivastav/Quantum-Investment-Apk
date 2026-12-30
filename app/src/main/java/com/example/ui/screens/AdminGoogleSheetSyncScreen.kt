@@ -37,7 +37,6 @@ fun AdminGoogleSheetSyncScreen(
     currentAdminUsername: String = "admin",
     currentAdminPassword: String = "",
     appsScriptCode: String = "",
-    onUpdateUrl: (String) -> Unit,
     onTriggerSync: () -> Unit,
     onFetchFromSheet: () -> Unit,
     onTwoWaySync: (() -> Unit)? = null,
@@ -251,107 +250,6 @@ fun AdminGoogleSheetSyncScreen(
                         text = if (isHindi) "एडमिन क्रेडेंशियल्स अपडेट करें" else "Update Admin Credentials",
                         fontWeight = FontWeight.Bold
                     )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Google Sheet Web App URL Configuration Card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            shape = RoundedCornerShape(20.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Link,
-                        contentDescription = null,
-                        tint = EmeraldPaid
-                    )
-                    Text(
-                        text = if (isHindi) "🔗 गूगल ऐप्स स्क्रिप्ट वेब ऐप URL" else "🔗 Google Apps Script Web App URL",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                HorizontalDivider()
-
-                var inputUrl by remember(config?.webAppUrl) { mutableStateOf(config?.webAppUrl ?: "") }
-
-                Text(
-                    text = if (isHindi)
-                        "गूगल शीट से लाइव डेटा लाने और 2-वे सिंक करने के लिए वेब ऐप URL दर्ज करें (URL https://script.google.com/macros/s/.../exec से शुरू होना चाहिए):"
-                    else
-                        "Enter your Google Apps Script Web App URL ending with /exec to fetch and sync live data:",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                OutlinedTextField(
-                    value = inputUrl,
-                    onValueChange = { inputUrl = it },
-                    label = { Text(if (isHindi) "वेब ऐप URL (Web App URL)" else "Web App URL") },
-                    placeholder = { Text("https://script.google.com/macros/s/.../exec") },
-                    leadingIcon = { Icon(Icons.Default.CloudQueue, contentDescription = null) },
-                    trailingIcon = {
-                        if (inputUrl.isNotBlank()) {
-                            IconButton(onClick = {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                val clip = clipboard.primaryClip
-                                if (clip != null && clip.itemCount > 0) {
-                                    val pasteText = clip.getItemAt(0).text?.toString() ?: ""
-                                    if (pasteText.isNotBlank()) inputUrl = pasteText.trim()
-                                }
-                            }) {
-                                Icon(Icons.Default.ContentPaste, contentDescription = "Paste", tint = EmeraldPaid)
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().testTag("sheet_url_input"),
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp)
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            if (inputUrl.isNotBlank()) {
-                                onUpdateUrl(inputUrl.trim())
-                                Toast.makeText(context, if (isHindi) "URL सुरक्षित हो गया!" else "URL saved successfully!", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        modifier = Modifier.weight(1f).testTag("save_sheet_url_btn"),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPaid)
-                    ) {
-                        Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (isHindi) "URL सेव करें" else "Save URL", fontWeight = FontWeight.Bold)
-                    }
-
-                    OutlinedButton(
-                        onClick = { showScriptCodeDialog = true },
-                        modifier = Modifier.weight(1f).testTag("view_script_code_btn"),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Icon(Icons.Default.Code, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (isHindi) "स्क्रिप्ट कोड" else "View Script", fontWeight = FontWeight.Bold)
-                    }
                 }
             }
         }
