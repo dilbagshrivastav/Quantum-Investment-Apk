@@ -58,11 +58,11 @@ fun LoginScreen(
     var passwordVisible by remember { mutableStateOf(false) }
     var isAdminMode by remember { mutableStateOf(false) }
     var showRegistration by remember { mutableStateOf(false) }
-    var registrationName by remember { mutableStateOf(\"\") }
-    var registrationMobile by remember { mutableStateOf(\"\") }
-    var registrationMessage by remember { mutableStateOf(\"\") }
+    var registrationName by remember { mutableStateOf("") }
+    var registrationMobile by remember { mutableStateOf("") }
+    var registrationMessage by remember { mutableStateOf("") }
     var registrationLoading by remember { mutableStateOf(false) }
-    val invitationToken = remember { (context as? android.app.Activity)?.intent?.data?.getQueryParameter(\"invite\").orEmpty() }
+    val invitationToken = remember { (context as? android.app.Activity)?.intent?.data?.getQueryParameter("invite").orEmpty() }
     var adminUsernameInput by remember(savedAdminUsername) { mutableStateOf(savedAdminUsername) }
     var adminPasswordInput by remember { mutableStateOf("") }
     var adminPasswordVisible by remember { mutableStateOf(false) }
