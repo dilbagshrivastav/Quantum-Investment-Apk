@@ -30,7 +30,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private data class PlannerGoal(val title: String, val progress: Int)
-private data class PlannerHabit(val title: String, val done: Boolean)
+private data class PlannerHabit(val title: String, val completedDates: List<String> = emptyList())
 private data class PlannerTodo(val title: String, val done: Boolean = false)
 private data class PlannerState(
     val name: String = "",
@@ -78,7 +78,7 @@ private fun plannerLoad(context: Context, memberId: String): PlannerState {
 }
 private fun plannerSave(context: Context, memberId: String, s: PlannerState) {
     val o=JSONObject().put("name",s.name).put("wordSections",JSONArray(s.wordSections))
-        .put("todos",JSONArray().apply { s.todos.forEach { put(JSONObject().put("title",it.title).put("done",it.done)) } }).put("colors",JSONArray(s.colors))
+        .put("todos",JSONArray().apply { s.todos.forEach { put(JSONObject().put("title",it.title).put("completedDates",JSONArray(it.completedDates))) } }).put("colors",JSONArray(s.colors))
     o.put("goals",JSONArray().apply { s.goals.forEach { put(JSONObject().put("title",it.title).put("progress",it.progress)) } })
     o.put("habits",JSONArray().apply { s.habits.forEach { put(JSONObject().put("title",it.title).put("done",it.done)) } })
     o.put("moodByDate",JSONObject().apply { s.moodByDate.forEach { (k,v)->put(k,v) } })
@@ -184,7 +184,7 @@ fun LifePlanner2027Screen(memberId: String, language: String = "en") {
         dismissButton={TextButton(onClick={showSetup=false}){Text("Cancel")}}
     )
     if(showTodoDialog) SimplePlannerDialog(if(todoEditing<0) "Add a to-do" else "Edit to-do",todoDraft,{todoDraft=it},{if(todoDraft.isNotBlank()){val a=state.todos.toMutableList();if(todoEditing<0)a.add(PlannerTodo(todoDraft.trim())) else a[todoEditing]=a[todoEditing].copy(title=todoDraft.trim());state=state.copy(todos=a)};todoDraft="";showTodoDialog=false},{showTodoDialog=false})
-    if(showHabitDialog) SimplePlannerDialog(if(habitEditing<0) "Add a habit" else "Edit habit",habitDraft,{habitDraft=it},{if(habitDraft.isNotBlank()){val a=state.habits.toMutableList();if(habitEditing<0)a.add(PlannerHabit(habitDraft.trim(),false)) else a[habitEditing]=a[habitEditing].copy(title=habitDraft.trim());state=state.copy(habits=a)};habitDraft="";showHabitDialog=false},{showHabitDialog=false},
+    if(showHabitDialog) SimplePlannerDialog(if(habitEditing<0) "Add a habit" else "Edit habit",habitDraft,{habitDraft=it},{if(habitDraft.isNotBlank()){val a=state.habits.toMutableList();if(habitEditing<0)a.add(PlannerHabit(habitDraft.trim())) else a[habitEditing]=a[habitEditing].copy(title=habitDraft.trim());state=state.copy(habits=a)};habitDraft="";showHabitDialog=false},{showHabitDialog=false},
         suggestions=listOf("Wake up early","Drink water","Exercise","Walk","Meditate","Read","Study","Eat healthy","Sleep on time","Save money","Journal","Learn a skill","Family time","Limit screen time","Yoga","Gratitude"))
     if(showGoalDialog) SimplePlannerDialog(if(goalEditing<0) "Add a goal" else "Edit goal",goalDraft,{goalDraft=it},{if(goalDraft.isNotBlank()){val g=state.goals.toMutableList();val item=PlannerGoal(goalDraft.trim(),if(goalEditing<0)0 else g[goalEditing].progress);if(goalEditing<0)g.add(item) else g[goalEditing]=item;state=state.copy(goals=g)};showGoalDialog=false},{showGoalDialog=false})
     if(showPlanDialog) AlertDialog(onDismissRequest={showPlanDialog=false},title={Text(selectedDate.format(DateTimeFormatter.ofPattern("d MMMM yyyy")))},
@@ -232,7 +232,7 @@ private fun TodayPlannerPage(state:PlannerState,onState:(PlannerState)->Unit,tod
             Row(verticalAlignment=Alignment.CenterVertically) { Text("Daily habits",fontFamily=FontFamily.Serif,fontSize=22.sp,modifier=Modifier.weight(1f));IconButton(onClick=onAddHabit){Icon(Icons.Default.Add,null)} }
             if(state.habits.isEmpty()) Text("Add habits that matter to you.")
             state.habits.forEachIndexed { i,h -> Row(verticalAlignment=Alignment.CenterVertically) {
-                Checkbox(h.done,{v->val a=state.habits.toMutableList();a[i]=h.copy(done=v);onState(state.copy(habits=a))})
+                Checkbox(checked=today.toString() in h.completedDates,onCheckedChange={v->val a=state.habits.toMutableList();val dates=h.completedDates.toMutableList();if(v && today.toString() !in dates) dates.add(today.toString());if(!v) dates.remove(today.toString());a[i]=h.copy(completedDates=dates);onState(state.copy(habits=a))})
                 Text(h.title,Modifier.weight(1f))
                 IconButton(onClick={onEditHabit(i)}){Icon(Icons.Default.Edit,null)}\n                IconButton(onClick={val a=state.habits.toMutableList();a.removeAt(i);onState(state.copy(habits=a))}){Icon(Icons.Default.DeleteOutline,null)}
             } }
