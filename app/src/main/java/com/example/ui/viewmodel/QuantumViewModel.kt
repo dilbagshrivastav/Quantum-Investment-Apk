@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
+data class RegistrationRequestModel(val requestId: String, val name: String, val mobile: String, val submittedAt: String, val status: String = "Pending")
+
 data class WinnerModel(
     val id: Long = System.currentTimeMillis(),
     val memberId: String,
@@ -723,6 +725,9 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
     private val _syncMessage = MutableStateFlow<String?>(null)
     val syncMessage: StateFlow<String?> = _syncMessage.asStateFlow()
 
+    private val _pendingRegistrations = MutableStateFlow<List<RegistrationRequestModel>>(emptyList())
+    val pendingRegistrations: StateFlow<List<RegistrationRequestModel>> = _pendingRegistrations.asStateFlow()
+
     val firebaseAuthManager = com.example.data.auth.FirebaseAuthManager()
 
     // Auth Functions
@@ -843,6 +848,73 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
             val requestId = response?.optString("requestId").orEmpty()
             val warning = if (response?.optBoolean("duplicateNameWarning") == true) " Similar name already exists; Main Admin will verify it." else ""
             onResult(true, "Request submitted. Registration is Pending Main Admin approval. Reference: $requestId.$warning")
+        }
+    }
+
+    fun loadPendingRegistrations(onResult: ((Boolean, String) -> Unit)? = null) {
+        viewModelScope.launch {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val result = syncManager.registrationAdminJsonAction(url, token, "GET_PENDING_REGISTRATIONS")
+            if (result.isFailure) {
+                onResult?.invoke(false, result.exceptionOrNull()?.message ?: "Could not load registrations.")
+                return@launch
+            }
+            val array = result.getOrNull()?.optJSONArray("registrations") ?: org.json.JSONArray()
+            _pendingRegistrations.value = (0 until array.length()).mapNotNull { i ->
+                val item = array.optJSONObject(i) ?: return@mapNotNull null
+                RegistrationRequestModel(item.optString("requestId"), item.optString("name"), item.optString("mobile"), item.optString("submittedAt"), item.optString("status"))
+            }
+            onResult?.invoke(true, "Pending registrations refreshed.")
+        }
+    }
+
+    fun createRegistrationInvite(onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val result = syncManager.registrationAdminJsonAction(url, token, "CREATE_REGISTRATION_INVITE")
+            if (result.isFailure) {
+                onResult(false, result.exceptionOrNull()?.message ?: "Could not create invitation.")
+                return@launch
+            }
+            val json = result.getOrNull()
+            onResult(true, json?.optString("invitationLink").orEmpty())
+        }
+    }
+
+    fun approveRegistration(requestId: String, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val result = syncManager.registrationAdminJsonAction(url, token, "APPROVE_REGISTRATION", org.json.JSONObject().put("requestId", requestId))
+            if (result.isFailure) {
+                onResult(false, result.exceptionOrNull()?.message ?: "Approval failed.")
+                return@launch
+            }
+            val json = result.getOrNull()
+            onResult(true, "Member ID: ${json?.optString("memberId")} | Initial PIN: ${json?.optString("initialPin")}")
+            loadPendingRegistrations()
+            syncFromGoogleSheet()
+        }
+    }
+
+    fun rejectRegistration(requestId: String, reason: String = "Please correct the details and apply again.", onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val prefs = getApplication<Application>().getSharedPreferences("admin_prefs", android.content.Context.MODE_PRIVATE)
+            val token = prefs.getString("admin_session_token", "").orEmpty()
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            val fields = org.json.JSONObject().put("requestId", requestId).put("reason", reason)
+            val result = syncManager.registrationAdminJsonAction(url, token, "REJECT_REGISTRATION", fields)
+            if (result.isFailure) {
+                onResult(false, result.exceptionOrNull()?.message ?: "Rejection failed.")
+                return@launch
+            }
+            onResult(true, result.getOrNull()?.optString("message") ?: "Registration rejected.")
+            loadPendingRegistrations()
         }
     }
 
