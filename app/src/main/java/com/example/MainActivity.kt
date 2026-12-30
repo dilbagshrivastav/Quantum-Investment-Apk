@@ -92,8 +92,6 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
     val tradingCommissions by viewModel.tradingCommissions.collectAsStateWithLifecycle()
     val memberDownlineMembers by viewModel.memberDownlineMembers.collectAsStateWithLifecycle()
     val schemeCommissions by viewModel.schemeCommissions.collectAsStateWithLifecycle()
-    val loginSheetConfig by viewModel.googleSheetConfig.collectAsStateWithLifecycle()
-
     val isHindi = language == "hi"
 
     // Dialog States
@@ -132,8 +130,6 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
             onLoginWithFirebaseEmail = { email, pass, isSignUp -> viewModel.loginWithFirebaseEmail(email, pass, isSignUp) },
             onLoginWithGoogleCredentialManager = { context -> viewModel.loginWithGoogleCredentialManager(context) },
             onLoginAdmin = { user, pass -> viewModel.loginAdmin(user, pass) },
-            sheetUrl = loginSheetConfig?.webAppUrl.orEmpty(),
-            onUpdateSheetUrl = { viewModel.updateGoogleSheetUrl(it) },
             onClearError = { viewModel.clearLoginError() },
             currentDesign = appDesign,
             savedAdminUsername = adminUsername,
@@ -611,7 +607,6 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                                 currentAdminUsername = adminUsername,
                                 currentAdminPassword = adminPassword,
                                 appsScriptCode = viewModel.getAppsScriptCode(),
-                                onUpdateUrl = { viewModel.updateGoogleSheetUrl(it) },
                                 onTriggerSync = { viewModel.triggerGoogleSheetsSync() },
                                 onFetchFromSheet = { viewModel.syncFromGoogleSheet() },
                                 onTwoWaySync = { viewModel.syncAllTwoWay() },
