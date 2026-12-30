@@ -819,6 +819,33 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
             "Email sign-in is disabled until it is linked to a verified Google Sheets member account."
     }
 
+    fun submitRegistration(name: String, mobile: String, invitationToken: String, onResult: (Boolean, String) -> Unit) {
+        viewModelScope.launch {
+            val url = repository.googleSheetConfig.firstOrNull()?.webAppUrl.orEmpty()
+            if (url.isBlank()) {
+                onResult(false, "Google Sheets registration service is not configured.")
+                return@launch
+            }
+            _isSyncing.value = true
+            val result = withTimeoutOrNull(20000L) {
+                syncManager.submitRegistration(url, name, mobile, invitationToken)
+            }
+            _isSyncing.value = false
+            if (result == null) {
+                onResult(false, "Registration request timed out. Please try again.")
+                return@launch
+            }
+            if (result.isFailure) {
+                onResult(false, result.exceptionOrNull()?.message ?: "Registration failed.")
+                return@launch
+            }
+            val response = result.getOrNull()
+            val requestId = response?.optString("requestId").orEmpty()
+            val warning = if (response?.optBoolean("duplicateNameWarning") == true) " Similar name already exists; Main Admin will verify it." else ""
+            onResult(true, "Request submitted. Registration is Pending Main Admin approval. Reference: $requestId.$warning")
+        }
+    }
+
     fun loginAdmin(usernameInput: String, passwordInput: String) {
         viewModelScope.launch {
             val user = usernameInput.trim()
