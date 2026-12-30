@@ -43,6 +43,7 @@ fun LoginScreen(
     loginError: String?,
     onToggleLanguage: () -> Unit,
     onLoginUser: (String, String) -> Unit,
+    onSubmitRegistration: (String, String, String, (Boolean, String) -> Unit) -> Unit,
     onLoginWithFirebaseEmail: (String, String, Boolean) -> Unit,
     onLoginWithGoogleCredentialManager: (Context) -> Unit,
     onLoginAdmin: (String, String) -> Unit,
@@ -56,6 +57,12 @@ fun LoginScreen(
     var passwordInput by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var isAdminMode by remember { mutableStateOf(false) }
+    var showRegistration by remember { mutableStateOf(false) }
+    var registrationName by remember { mutableStateOf(\"\") }
+    var registrationMobile by remember { mutableStateOf(\"\") }
+    var registrationMessage by remember { mutableStateOf(\"\") }
+    var registrationLoading by remember { mutableStateOf(false) }
+    val invitationToken = remember { (context as? android.app.Activity)?.intent?.data?.getQueryParameter(\"invite\").orEmpty() }
     var adminUsernameInput by remember(savedAdminUsername) { mutableStateOf(savedAdminUsername) }
     var adminPasswordInput by remember { mutableStateOf("") }
     var adminPasswordVisible by remember { mutableStateOf(false) }
@@ -294,6 +301,22 @@ fun LoginScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(if (isHindi) "लॉगिन करें" else "Sign In", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
+                if (!isAdminMode) {
+                    TextButton(
+                        onClick = {
+                            registrationMessage = if (invitationToken.isBlank()) {
+                                if (isHindi) "यह सुविधा केवल आमंत्रण लिंक से उपलब्ध है। Main Admin से invitation link लें।"
+                                else "Registration is invitation-only. Please open your personal invitation link from the Main Admin."
+                            } else ""
+                            showRegistration = true
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("new_registration_button")
+                    ) {
+                        Icon(Icons.Default.PersonAdd, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isHindi) "नया रजिस्ट्रेशन" else "New Registration")
+                    }
+                }
                 TextButton(
                     onClick = {
                         isAdminMode = !isAdminMode
@@ -310,6 +333,54 @@ fun LoginScreen(
                     )
                 }
             }
+        }
+
+        if (showRegistration) {
+            AlertDialog(
+                onDismissRequest = { if (!registrationLoading) showRegistration = false },
+                title = { Text(if (isHindi) "नया सदस्य रजिस्ट्रेशन" else "New Member Registration") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(if (isHindi) "केवल नाम और मोबाइल नंबर भरें। OTP की जरूरत नहीं है। आवेदन Main Admin की मंजूरी के बाद सक्रिय होगा।" else "Enter only your name and mobile number. No OTP is required. Your account becomes active after Main Admin approval.")
+                        OutlinedTextField(
+                            value = registrationName,
+                            onValueChange = { registrationName = it },
+                            label = { Text(if (isHindi) "पूरा नाम" else "Full name") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = registrationMobile,
+                            onValueChange = { registrationMobile = it.filter { ch -> ch.isDigit() || ch == '+' }.take(16) },
+                            label = { Text(if (isHindi) "मोबाइल नंबर" else "Mobile number") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (registrationMessage.isNotBlank()) {
+                            Text(registrationMessage, color = if (registrationMessage.startsWith("Request submitted") || registrationMessage.startsWith("आवेदन")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !registrationLoading && invitationToken.isNotBlank() && registrationName.trim().length >= 2 && registrationMobile.filter(Char::isDigit).length in 10..15,
+                        onClick = {
+                            registrationLoading = true
+                            registrationMessage = ""
+                            onSubmitRegistration(registrationName, registrationMobile, invitationToken) { ok, message ->
+                                registrationLoading = false
+                                registrationMessage = if (ok) (if (isHindi) "आवेदन जमा हो गया। " else "Request submitted. ") + message else message
+                            }
+                        }
+                    ) { Text(if (registrationLoading) "Please wait…" else if (isHindi) "आवेदन भेजें" else "Submit request") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showRegistration = false }, enabled = !registrationLoading) {
+                        Text(if (isHindi) "बंद करें" else "Close")
+                    }
+                }
+            )
         }
 
         Spacer(modifier = Modifier.height(24.dp))
