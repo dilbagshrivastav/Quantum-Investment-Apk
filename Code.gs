@@ -44,7 +44,8 @@ function doPost(e) {
     if (request.action === "AUTH_MEMBER") return authenticateMember(request);
     if (request.action === "CHANGE_MEMBER_PIN") return changeMemberPin(request);
     if (request.action === "AUTH_ADMIN") return authenticateAdmin(request);
-    if (request.action === "PLANNER_GET_DATA" || request.action === "PLANNER_SAVE_DATA") return handleMemberPlannerRequest(request);\n    if (request.action === "HEALTH_GET_DATA" || request.action === "HEALTH_SAVE_PROFILE" || request.action === "HEALTH_SAVE_ENTRY" || request.action === "HEALTH_DELETE_ENTRY" || request.action === "HEALTH_TRACK_USAGE" || request.action === "HEALTH_SAVE_AI_REPORT" || request.action === "UPDATE_MEMBER_PHOTO") return handleMemberHealthRequest(request);
+    if (request.action === "PLANNER_GET_DATA" || request.action === "PLANNER_SAVE_DATA") return handleMemberPlannerRequest(request);
+    if (request.action === "HEALTH_GET_DATA" || request.action === "HEALTH_SAVE_PROFILE" || request.action === "HEALTH_SAVE_ENTRY" || request.action === "HEALTH_DELETE_ENTRY" || request.action === "HEALTH_TRACK_USAGE" || request.action === "HEALTH_SAVE_AI_REPORT" || request.action === "UPDATE_MEMBER_PHOTO") return handleMemberHealthRequest(request);
     if (request.action === "HEALTH_ADMIN_OVERVIEW" || request.action === "HEALTH_ADMIN_MEMBER_REPORT") {
       if (!isValidAdminSession(request.sessionToken)) return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
       return handleAdminHealthRequest(request);
