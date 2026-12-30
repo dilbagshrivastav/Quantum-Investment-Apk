@@ -285,6 +285,7 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                             modifier = Modifier.testTag("user_nav_profile")
                         )
                     }
+                }
             }
         ) { innerPadding ->
             Box(
