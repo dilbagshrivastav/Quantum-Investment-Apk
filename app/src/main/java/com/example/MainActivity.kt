@@ -127,6 +127,7 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
             loginError = loginError,
             onToggleLanguage = { viewModel.toggleLanguage() },
             onLoginUser = { id, pin -> viewModel.loginUser(id, pin) },
+            onSubmitRegistration = { name, mobile, invite, callback -> viewModel.submitRegistration(name, mobile, invite, callback) },
             onLoginWithFirebaseEmail = { email, pass, isSignUp -> viewModel.loginWithFirebaseEmail(email, pass, isSignUp) },
             onLoginWithGoogleCredentialManager = { context -> viewModel.loginWithGoogleCredentialManager(context) },
             onLoginAdmin = { user, pass -> viewModel.loginAdmin(user, pass) },
