@@ -744,7 +744,9 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
 
                             7 -> LifePlanner2027Screen(
                                 memberId = user.memberId,
-                                language = language
+                                language = language,
+                                onLoadData = { callback -> viewModel.loadLifePlannerData(user.memberId, callback) },
+                                onSaveData = { json -> viewModel.saveLifePlannerData(user.memberId, json) }
                             )
 
                             5 -> MemberTradingStatementScreen(
