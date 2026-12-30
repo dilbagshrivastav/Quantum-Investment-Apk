@@ -1698,9 +1698,19 @@ function submitRegistration_(request) {
     }
     if (inviteRow < 0) return jsonResponse({status:"ERROR", code:"INVITATION_INVALID", message:"This invitation link is invalid or has already been used."});
     var invite = invites[inviteRow - 1];
+    var priorRequests = sheets.requests.getDataRange().getValues();
+    var priorRejectedRow = -1;
+    for (var pr = 1; pr < priorRequests.length; pr++) {
+      if (String(priorRequests[pr][3]) === hash &&
+          String(priorRequests[pr][2]).replace(/\\D/g, "") === mobile &&
+          String(priorRequests[pr][5]).toLowerCase() === "rejected") {
+        priorRejectedRow = pr + 1;
+        break;
+      }
+    }
     var expiresAt = invite[2] instanceof Date ? invite[2] : new Date(invite[2]);
     var maxUses = Number(invite[3] || 1), used = Number(invite[4] || 0);
-    if (String(invite[5]).toLowerCase() === "false" || !isFinite(expiresAt.getTime()) || expiresAt.getTime() < Date.now() || used >= maxUses) {
+    if (String(invite[5]).toLowerCase() === "false" || !isFinite(expiresAt.getTime()) || expiresAt.getTime() < Date.now() || (used >= maxUses && priorRejectedRow < 0)) {
       return jsonResponse({status:"ERROR", code:"INVITATION_EXPIRED", message:"This invitation has expired or reached its use limit."});
     }
     var memberSheet = ss.getSheetByName("Members");
@@ -1713,9 +1723,10 @@ function submitRegistration_(request) {
         continue;
       }
     }
-    var requestId = "REG_" + Utilities.getUuid();
-    sheets.requests.appendRow([requestId, name, mobile, hash, new Date(), "Pending", "", "", "", ""]);
-    sheets.invites.getRange(inviteRow, 5).setValue(used + 1);
+    var requestId = priorRejectedRow > 0 ? String(priorRequests[priorRejectedRow - 1][0]) : "REG_" + Utilities.getUuid();
+    var newRequestRow = [requestId, name, mobile, hash, new Date(), "Pending", "", "", "", ""];
+    if (priorRejectedRow > 0) sheets.requests.getRange(priorRejectedRow, 1, 1, newRequestRow.length).setValues([newRequestRow]);
+    else { sheets.requests.appendRow(newRequestRow); sheets.invites.getRange(inviteRow, 5).setValue(used + 1); }
     var similarNames = [];
     var nameIdx = findHeaderIndex(headers, ["name","membername","customername","नाम","सदस्यनाम"], 1);
     for (var n = 1; n < memberRows.length; n++) {
