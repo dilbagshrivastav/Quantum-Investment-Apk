@@ -1756,6 +1756,10 @@ function getPendingRegistrations_(request) {
 function nextMemberIdFromSheet_(memberSheet, idColumn) {
   var values = memberSheet.getRange(2, idColumn, Math.max(1, memberSheet.getLastRow() - 1), 1).getDisplayValues();
   var best = null;
+  // Keep the last issued ID outside the Members table so deleting a member never recycles its ID.
+  var lastIssuedId = PropertiesService.getScriptProperties().getProperty("QI_LAST_MEMBER_ID") || "";
+  var lastIssuedMatch = lastIssuedId.match(/^(.*?)(\d+)(\D*)$/);
+  if (lastIssuedMatch) best = {number:Number(lastIssuedMatch[2]), prefix:lastIssuedMatch[1], suffix:lastIssuedMatch[3], width:lastIssuedMatch[2].length};
   values.forEach(function(row) {
     var id = String(row[0] || "").trim();
     var match = id.match(/^(.*?)(\d+)(\D*)$/);
@@ -1805,6 +1809,7 @@ function reviewRegistration_(request, approve) {
     newRow[pinCol - 1] = initialPin;
     newRow[statusCol - 1] = "Active";
     memberSheet.appendRow(newRow);
+    PropertiesService.getScriptProperties().setProperty("QI_LAST_MEMBER_ID", memberId);
     sheets.requests.getRange(target, 6, 1, 5).setValues([["Approved", now, "Main Admin", "", memberId]]);
     return jsonResponse({status:"SUCCESS", message:"Member approved and activated.", memberId:memberId, initialPin:initialPin, name:String(record[1] || "")});
   } finally {
