@@ -44,6 +44,7 @@ function doPost(e) {
     if (request.action === "AUTH_MEMBER") return authenticateMember(request);
     if (request.action === "CHANGE_MEMBER_PIN") return changeMemberPin(request);
     if (request.action === "AUTH_ADMIN") return authenticateAdmin(request);
+    if (request.action === "SUBMIT_REGISTRATION") return submitRegistration_(request);
     if (request.action === "PLANNER_GET_DATA" || request.action === "PLANNER_SAVE_DATA") return handleMemberPlannerRequest(request);
     if (request.action === "HEALTH_GET_DATA" || request.action === "HEALTH_SAVE_PROFILE" || request.action === "HEALTH_SAVE_ENTRY" || request.action === "HEALTH_DELETE_ENTRY" || request.action === "HEALTH_TRACK_USAGE" || request.action === "HEALTH_SAVE_AI_REPORT" || request.action === "UPDATE_MEMBER_PHOTO") return handleMemberHealthRequest(request);
     if (request.action === "HEALTH_ADMIN_OVERVIEW" || request.action === "HEALTH_ADMIN_MEMBER_REPORT") {
@@ -54,6 +55,10 @@ function doPost(e) {
     if (!isValidAdminSession(request.sessionToken)) {
       return jsonResponse({status:"ERROR", code:"AUTH_REQUIRED", message:"Administrator sign-in required."});
     }
+    if (request.action === "CREATE_REGISTRATION_INVITE") return createRegistrationInvite_(request);
+    if (request.action === "GET_PENDING_REGISTRATIONS") return getPendingRegistrations_(request);
+    if (request.action === "APPROVE_REGISTRATION") return reviewRegistration_(request, true);
+    if (request.action === "REJECT_REGISTRATION") return reviewRegistration_(request, false);
     if (request.action === "LOGOUT_ADMIN") {
       CacheService.getScriptCache().remove("qi_admin_session_" + String(request.sessionToken || ""));
       PropertiesService.getScriptProperties().deleteProperty("QI_ADMIN_SESSION_" + String(request.sessionToken || ""));
@@ -1638,4 +1643,160 @@ function handleAdminHealthRequest(request) {
   }
   var registered=ss.getSheetByName("Members").getLastRow()-1;
   return jsonResponse({status:"SUCCESS",registeredMembers:Math.max(0,registered),activeToday:Object.keys(activeToday).length,active7Days:Object.keys(activeWeek).length,active30Days:Object.keys(activeMonth).length,entriesToday:entryRows.slice(1).filter(function(r){return Utilities.formatDate(new Date(r[2]),Session.getScriptTimeZone(),"yyyy-MM-dd")===todayKey;}).length});
+}
+
+
+/* Invitation-only registration: no OTP or SMS verification is used. */
+function ensureRegistrationSheets_(ss) {
+  var invites = ss.getSheetByName("Registration_Invites");
+  if (!invites) {
+    invites = ss.insertSheet("Registration_Invites");
+    invites.appendRow(["Token Hash","Created At","Expires At","Max Uses","Used Count","Active"]);
+  }
+  var requests = ss.getSheetByName("Registration_Requests");
+  if (!requests) {
+    requests = ss.insertSheet("Registration_Requests");
+    requests.appendRow(["Request ID","Name","Mobile","Invitation Hash","Submitted At","Status","Reviewed At","Reviewed By","Rejection Reason","Member ID"]);
+  }
+  return {invites:invites, requests:requests};
+}
+
+function registrationHash_(value) {
+  return Utilities.base64EncodeWebSafe(
+    Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(value || ""), Utilities.Charset.UTF_8)
+  ).replace(/=+$/g, "");
+}
+
+function createRegistrationInvite_(request) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheets = ensureRegistrationSheets_(ss);
+  var token = Utilities.getUuid().replace(/-/g, "") + Utilities.getUuid().replace(/-/g, "").substring(0, 8);
+  var days = Math.max(1, Math.min(90, Number(request.validDays || 14)));
+  var maxUses = Math.max(1, Math.min(100, Number(request.maxUses || 1)));
+  var expires = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+  sheets.invites.appendRow([registrationHash_(token), new Date(), expires, maxUses, 0, true]);
+  return jsonResponse({status:"SUCCESS", invitationToken:token, invitationLink:"quantuminvestment://register?invite=" + token, expiresAt:expires.toISOString(), maxUses:maxUses});
+}
+
+function submitRegistration_(request) {
+  var name = String(request.name || "").trim().replace(/\s+/g, " ");
+  var mobile = String(request.mobile || "").replace(/\D/g, "");
+  var inviteToken = String(request.invitationToken || "").trim();
+  if (name.length < 2 || name.length > 80 || mobile.length < 10 || mobile.length > 15 || !inviteToken) {
+    return jsonResponse({status:"ERROR", message:"Valid name, mobile number and invitation link are required."});
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheets = ensureRegistrationSheets_(ss);
+    var invites = sheets.invites.getDataRange().getValues();
+    var hash = registrationHash_(inviteToken);
+    var inviteRow = -1;
+    for (var i = 1; i < invites.length; i++) {
+      if (String(invites[i][0]) === hash) { inviteRow = i + 1; break; }
+    }
+    if (inviteRow < 0) return jsonResponse({status:"ERROR", code:"INVITATION_INVALID", message:"This invitation link is invalid or has already been used."});
+    var invite = invites[inviteRow - 1];
+    var expiresAt = invite[2] instanceof Date ? invite[2] : new Date(invite[2]);
+    var maxUses = Number(invite[3] || 1), used = Number(invite[4] || 0);
+    if (String(invite[5]).toLowerCase() === "false" || !isFinite(expiresAt.getTime()) || expiresAt.getTime() < Date.now() || used >= maxUses) {
+      return jsonResponse({status:"ERROR", code:"INVITATION_EXPIRED", message:"This invitation has expired or reached its use limit."});
+    }
+    var memberSheet = ss.getSheetByName("Members");
+    var memberRows = memberSheet.getDataRange().getDisplayValues();
+    var headers = memberRows[0] || [];
+    var mobileIdx = findHeaderIndex(headers, ["mobile","phone","contact","mobileno","फोन","मोबाइल"], 2);
+    for (var m = 1; m < memberRows.length; m++) {
+      if (String(memberRows[m][mobileIdx] || "").replace(/\D/g, "") === mobile) {
+        // Shared family mobile numbers are intentionally allowed.
+        continue;
+      }
+    }
+    var requestId = "REG_" + Utilities.getUuid();
+    sheets.requests.appendRow([requestId, name, mobile, hash, new Date(), "Pending", "", "", "", ""]);
+    sheets.invites.getRange(inviteRow, 5).setValue(used + 1);
+    var similarNames = [];
+    var nameIdx = findHeaderIndex(headers, ["name","membername","customername","नाम","सदस्यनाम"], 1);
+    for (var n = 1; n < memberRows.length; n++) {
+      if (String(memberRows[n][nameIdx] || "").trim().toLowerCase() === name.toLowerCase()) {
+        similarNames.push(String(memberRows[n][nameIdx] || "").trim());
+      }
+    }
+    return jsonResponse({status:"SUCCESS", requestId:requestId, registrationStatus:"Pending", duplicateNameWarning:similarNames.length > 0, message:"Registration request submitted. Main Admin approval is pending."});
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function getPendingRegistrations_(request) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheets = ensureRegistrationSheets_(ss);
+  var rows = sheets.requests.getDataRange().getDisplayValues();
+  var pending = [];
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][5]).toLowerCase() === "pending") {
+      pending.push({requestId:rows[i][0], name:rows[i][1], mobile:rows[i][2], submittedAt:rows[i][4], status:rows[i][5]});
+    }
+  }
+  return jsonResponse({status:"SUCCESS", registrations:pending});
+}
+
+function nextMemberIdFromSheet_(memberSheet, idColumn) {
+  var values = memberSheet.getRange(2, idColumn, Math.max(1, memberSheet.getLastRow() - 1), 1).getDisplayValues();
+  var best = null;
+  values.forEach(function(row) {
+    var id = String(row[0] || "").trim();
+    var match = id.match(/^(.*?)(\d+)(\D*)$/);
+    if (!match) return;
+    var number = Number(match[2]);
+    if (!best || number > best.number) best = {number:number, prefix:match[1], suffix:match[3], width:match[2].length};
+  });
+  if (!best) return "001";
+  return best.prefix + String(best.number + 1).padStart(best.width, "0") + best.suffix;
+}
+
+function reviewRegistration_(request, approve) {
+  var requestId = String(request.requestId || "").trim();
+  if (!requestId) return jsonResponse({status:"ERROR", message:"Registration request ID is required."});
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheets = ensureRegistrationSheets_(ss);
+    var rows = sheets.requests.getDataRange().getValues();
+    var target = -1;
+    for (var i = 1; i < rows.length; i++) if (String(rows[i][0]) === requestId) { target = i + 1; break; }
+    if (target < 0) return jsonResponse({status:"ERROR", message:"Registration request was not found."});
+    var record = rows[target - 1];
+    if (String(record[5]).toLowerCase() !== "pending") return jsonResponse({status:"ERROR", message:"This registration request has already been reviewed."});
+    var now = new Date();
+    if (!approve) {
+      sheets.requests.getRange(target, 6, 1, 4).setValues([["Rejected", now, "Main Admin", String(request.reason || "Please correct the details and apply again.").slice(0,500)]]);
+      return jsonResponse({status:"SUCCESS", message:"Registration rejected. Applicant may correct details and reapply."});
+    }
+    var memberSheet = ss.getSheetByName("Members");
+    var memberRows = memberSheet.getDataRange().getDisplayValues();
+    var headers = memberRows[0] || [];
+    var idCol = findHeaderIndex(headers, ["memberid","id","memberno","sno","serial","सदस्यid","सदस्यकोड","क्र"], 0) + 1;
+    var nameCol = findHeaderIndex(headers, ["name","membername","customername","नाम","सदस्यनाम"], 1) + 1;
+    var mobileCol = findHeaderIndex(headers, ["mobile","phone","contact","mobileno","फोन","मोबाइल"], 2) + 1;
+    var dateCol = findHeaderIndex(headers, ["joiningdate","date","दिनांक","तारीख"], 4) + 1;
+    var pinCol = findHeaderIndex(headers, ["passwordpin","password","pin","पासवर्ड","पिन"], 5) + 1;
+    var statusCol = findHeaderIndex(headers, ["status","स्थिति"], 6) + 1;
+    var memberId = nextMemberIdFromSheet_(memberSheet, idCol);
+    var initialPin = String(Math.floor(100000 + Math.random() * 900000));
+    var newRow = new Array(Math.max(headers.length, 8)).fill("");
+    newRow[idCol - 1] = memberId;
+    newRow[nameCol - 1] = String(record[1] || "");
+    newRow[mobileCol - 1] = String(record[2] || "");
+    newRow[dateCol - 1] = Utilities.formatDate(now, Session.getScriptTimeZone(), "dd-MM-yyyy");
+    newRow[pinCol - 1] = initialPin;
+    newRow[statusCol - 1] = "Active";
+    memberSheet.appendRow(newRow);
+    sheets.requests.getRange(target, 6, 1, 5).setValues([["Approved", now, "Main Admin", "", memberId]]);
+    return jsonResponse({status:"SUCCESS", message:"Member approved and activated.", memberId:memberId, initialPin:initialPin, name:String(record[1] || "")});
+  } finally {
+    lock.releaseLock();
+  }
 }
