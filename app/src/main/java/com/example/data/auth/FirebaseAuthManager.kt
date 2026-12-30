@@ -70,8 +70,10 @@ class FirebaseAuthManager {
             val digest = md.digest(bytes)
             val hashedNonce = digest.fold("") { str, it -> str + "%02x".format(it) }
 
-            val clientId = webClientId.takeIf { !it.isNull_or_blank() }
-                ?: "1000000000000-dummyclientid.apps.googleusercontent.com"
+            val clientId = webClientId?.trim().orEmpty()
+            if (clientId.isBlank()) {
+                return AuthResult.Error("Google Sign-In is not configured. Use the verified Google Sheets member login.")
+            }
 
             val googleIdOption = GetGoogleIdOption.Builder()
                 .setFilterByAuthorizedAccounts(false)
@@ -100,7 +102,7 @@ class FirebaseAuthManager {
                     val fbUser = authResult.user
                     AuthResult.Success(fbUser, fbUser?.email ?: googleIdTokenCredential.id, googleIdTokenCredential.displayName)
                 } else {
-                    AuthResult.Success(null, googleIdTokenCredential.id, googleIdTokenCredential.displayName)
+                    AuthResult.Error("Firebase Auth is not initialized. Please configure the Firebase app before using Google Sign-In.")
                 }
             } else {
                 AuthResult.Error("Unsupported credential type")
@@ -122,5 +124,4 @@ class FirebaseAuthManager {
         }
     }
 
-    private fun String?.isNull_or_blank(): Boolean = this == null || this.trim().isEmpty()
 }

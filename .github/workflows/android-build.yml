@@ -1,0 +1,150 @@
+name: Android build, tests and production release
+
+on:
+  push:
+    branches:
+      - main
+      - codex/quantum-login-security-review
+      - release/2.6-production-workspace
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quantum-android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Validate Apps Script source consistency and syntax
+        run: |
+          cmp -s Code.gs apps_script_code.txt
+          cmp -s Code.gs app/src/main/assets/apps_script_code.txt
+          cp Code.gs "$RUNNER_TEMP/QuantumAppsScript.js"
+          node --check "$RUNNER_TEMP/QuantumAppsScript.js"
+
+      - name: Build debug APK
+        run: gradle assembleDebug
+
+      - name: Name test APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/QuantumInvestment_Test_v2.6.apk
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuantumInvestment_Test_v2.6
+          path: app/build/outputs/apk/debug/QuantumInvestment_Test_v2.6.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run unit tests (retry transient Maven rate limits)
+        timeout-minutes: 12
+        run: |
+          for attempt in 1 2 3; do
+            echo "Unit test attempt $attempt of 3"
+            if gradle --no-configuration-cache testDebugUnitTest; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Test dependency resolution failed; waiting before retry..."
+              sleep $((attempt * 20))
+            fi
+          done
+          echo "::error::Unit tests failed after 3 attempts."
+          exit 1
+
+      - name: Check production signing secrets
+        id: signing
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/2.6-production-workspace'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "Production signing secrets are available."
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Debug APK and unit tests passed. Production APK skipped until all signing secrets are configured."
+          fi
+
+      - name: Restore release signing key
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/2.6-production-workspace' && steps.signing.outputs.available == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/quantum-upload-key.jks"
+          test -s "$RUNNER_TEMP/quantum-upload-key.jks"
+
+      - name: Validate signing credentials and build production APK
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/2.6-production-workspace' && steps.signing.outputs.available == 'true'
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/quantum-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set +x
+          STORE_CANDIDATES=("$STORE_PASSWORD" "$KEY_PASSWORD")
+          KEY_CANDIDATES=("$KEY_PASSWORD" "$STORE_PASSWORD")
+          VALID_STORE=""
+          for candidate in "${STORE_CANDIDATES[@]}"; do
+            if keytool -list -keystore "$KEYSTORE_PATH" -storepass "$candidate" -alias upload >/dev/null 2>&1; then
+              VALID_STORE="$candidate"
+              break
+            fi
+          done
+          if [ -z "$VALID_STORE" ]; then
+            echo "::error::Neither configured password opens the upload keystore. The existing upload key must be recovered; a new key cannot safely replace it for app updates."
+            exit 1
+          fi
+          for key_candidate in "${KEY_CANDIDATES[@]}"; do
+            echo "Trying release signing with validated keystore credentials..."
+            if STORE_PASSWORD="$VALID_STORE" KEY_PASSWORD="$key_candidate" gradle assembleRelease; then
+              echo "Signed release APK built successfully."
+              exit 0
+            fi
+          done
+          echo "::error::Keystore opened, but the private-key password did not match the upload alias."
+          exit 1
+
+      - name: Verify production APK signature
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/2.6-production-workspace' && steps.signing.outputs.available == 'true'
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
+          cp "$APK" app/build/outputs/apk/release/QuantumInvestment_v2.6_Production.apk
+          sha256sum app/build/outputs/apk/release/QuantumInvestment_v2.6_Production.apk
+
+      - name: Upload production release APK
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/2.6-production-workspace' && steps.signing.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuantumInvestment_v2.6_Production
+          path: app/build/outputs/apk/release/QuantumInvestment_v2.6_Production.apk
+          if-no-files-found: error
+          retention-days: 30

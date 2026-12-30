@@ -35,14 +35,15 @@ import com.example.ui.components.StatusBadge
 import com.example.ui.theme.EmeraldPaid
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.NavyPrimary
-import java.io.File
-import java.io.FileOutputStream
+import com.example.util.ProfilePhotoEncoder
 
 @Composable
 fun UserProfileScreen(
     user: MemberEntity,
     language: String,
     currentTheme: String = "Navy",
+    currentDesign: String = "Premium Corporate",
+    onSelectDesign: (String) -> Unit = {},
     isDarkMode: Boolean = false,
     onToggleLanguage: () -> Unit,
     onSelectTheme: (String) -> Unit = {},
@@ -67,29 +68,17 @@ fun UserProfileScreen(
     var photoResultMsg by remember { mutableStateOf<String?>(null) }
     var isPhotoSuccess by remember { mutableStateOf(false) }
 
-    // Photo picker launcher
+    // Store a compact image payload in the Google Sheet so the photo is available on every phone.
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
-            try {
-                // Copy selected image to internal storage for persistent offline access
-                val inputStream = context.contentResolver.openInputStream(uri)
-                val internalFile = File(context.filesDir, "profile_${user.memberId}.jpg")
-                val outputStream = FileOutputStream(internalFile)
-                inputStream?.use { input ->
-                    outputStream.use { output ->
-                        input.copyTo(output)
-                    }
-                }
-                val persistentUri = Uri.fromFile(internalFile).toString()
-                onUpdatePhoto?.invoke(user.memberId, persistentUri) { success, msg ->
-                    isPhotoSuccess = success
-                    photoResultMsg = msg
-                }
-            } catch (e: Exception) {
-                // Fallback to direct URI if copy fails
-                onUpdatePhoto?.invoke(user.memberId, uri.toString()) { success, msg ->
+            val encodedPhoto = ProfilePhotoEncoder.encode(context, uri)
+            if (encodedPhoto == null) {
+                isPhotoSuccess = false
+                photoResultMsg = if (isHindi) "फोटो छोटी करके सेव नहीं हो सकी। कृपया दूसरी फोटो चुनें।" else "The photo could not be compressed to a Sheet-safe size. Please choose another image."
+            } else {
+                onUpdatePhoto?.invoke(user.memberId, encodedPhoto) { success, msg ->
                     isPhotoSuccess = success
                     photoResultMsg = msg
                 }
@@ -723,3 +712,5 @@ private fun ThemeColorOptionChip(
         }
     }
 }
+
+

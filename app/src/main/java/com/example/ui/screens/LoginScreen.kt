@@ -2,6 +2,8 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -16,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -43,22 +46,38 @@ fun LoginScreen(
     onLoginWithFirebaseEmail: (String, String, Boolean) -> Unit,
     onLoginWithGoogleCredentialManager: (Context) -> Unit,
     onLoginAdmin: (String, String) -> Unit,
-    onClearError: () -> Unit
+    sheetUrl: String,
+    onUpdateSheetUrl: (String) -> Unit,
+    onClearError: () -> Unit,
+    currentDesign: String = "Premium Corporate",
+    savedAdminUsername: String = "",
+    onSelectDesign: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     var memberIdInput by remember { mutableStateOf("") }
     var passwordInput by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var isAdminMode by remember { mutableStateOf(false) }
+    var adminUsernameInput by remember(savedAdminUsername) { mutableStateOf(savedAdminUsername) }
+    var adminPasswordInput by remember { mutableStateOf("") }
+    var adminPasswordVisible by remember { mutableStateOf(false) }
+    var showSheetUrlDialog by remember { mutableStateOf(false) }
+    var sheetUrlInput by remember { mutableStateOf("") }
 
     val isHindi = language == "hi"
 
     // Dynamically select the header image based on the current month for events/festivals
-    val currentMonth = java.time.LocalDate.now().monthValue
-    val headerImageRes = when (currentMonth) {
-        3 -> R.drawable.login_header_holi_1787113523933 // March - Holi
-        8 -> R.drawable.login_header_august_1787113539085 // August - Raksha Bandhan / Independence Day
-        10, 11 -> R.drawable.login_header_diwali_1787113507193 // Oct/Nov - Diwali / Dussehra
-        else -> R.drawable.login_header_illustration_1787108000020 // Default - Navy & Gold
+    val today = java.time.LocalDate.now()
+    val currentMonth = today.monthValue
+    val currentDay = today.dayOfMonth
+    val headerImageRes = when {
+        currentMonth == 12 && currentDay in 20..26 -> R.drawable.login_header_christmas
+        (currentMonth == 12 && currentDay >= 27) || (currentMonth == 1 && currentDay <= 3) -> R.drawable.login_header_newyear
+        currentMonth == 1 && currentDay in 10..14 -> R.drawable.login_header_lohri
+        currentMonth == 3 -> R.drawable.login_header_holi_1787113523933
+        currentMonth == 8 -> R.drawable.login_header_august_1787113539085
+        currentMonth == 10 || currentMonth == 11 -> R.drawable.login_header_diwali_1787113507193
+        else -> R.drawable.login_header_illustration_1787108000020
     }
 
     Column(
@@ -152,6 +171,8 @@ fun LoginScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
 
+        Spacer(Modifier.height(12.dp))
+
         // Main Login Card
         Card(
             modifier = Modifier
@@ -200,75 +221,146 @@ fun LoginScreen(
                     Spacer(modifier = Modifier.height(16.dp))
                 }
 
-                // Member / User ID Input
-                OutlinedTextField(
-                    value = memberIdInput,
-                    onValueChange = {
-                        memberIdInput = it
-                        onClearError()
-                    },
-                    label = { Text(if (isHindi) "Member ID / मोबाइल नंबर / यूजरनेम *" else "Member ID / Mobile Number / Username *") },
-                    leadingIcon = { Icon(Icons.Default.Badge, contentDescription = null, tint = NavyPrimary) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("member_id_input"),
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp)
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Password / PIN Input
-                OutlinedTextField(
-                    value = passwordInput,
-                    onValueChange = {
-                        passwordInput = it
-                        onClearError()
-                    },
-                    label = { Text(if (isHindi) "पासवर्ड / PIN *" else "Password / PIN *") },
-                    leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = NavyPrimary) },
-                    trailingIcon = {
-                        val image = if (passwordVisible)
-                            Icons.Default.Visibility
-                        else Icons.Default.VisibilityOff
-
-                        val description = if (passwordVisible) "Hide password" else "Show password"
-
-                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                            Icon(imageVector = image, contentDescription = description)
-                        }
-                    },
-                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("member_pin_input"),
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp)
-                )
+                if (isAdminMode) {
+                    OutlinedTextField(
+                        value = adminUsernameInput,
+                        onValueChange = { adminUsernameInput = it; onClearError() },
+                        label = { Text(if (isHindi) "एडमिन यूजरनेम *" else "Admin Username *") },
+                        leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, tint = NavyPrimary) },
+                        modifier = Modifier.fillMaxWidth().testTag("admin_username_input"),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    OutlinedTextField(
+                        value = adminPasswordInput,
+                        onValueChange = { adminPasswordInput = it; onClearError() },
+                        label = { Text(if (isHindi) "एडमिन पासवर्ड *" else "Admin Password *") },
+                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = NavyPrimary) },
+                        trailingIcon = {
+                            IconButton(onClick = { adminPasswordVisible = !adminPasswordVisible }) {
+                                Icon(
+                                    imageVector = if (adminPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                    contentDescription = if (adminPasswordVisible) "Hide password" else "Show password"
+                                )
+                            }
+                        },
+                        visualTransformation = if (adminPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth().testTag("admin_password_input"),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = memberIdInput,
+                        onValueChange = { memberIdInput = it; onClearError() },
+                        label = { Text(if (isHindi) "सदस्य ID / मोबाइल / नाम" else "Member ID / Mobile / Name") },
+                        leadingIcon = { Icon(Icons.Default.Badge, contentDescription = null, tint = NavyPrimary) },
+                        modifier = Modifier.fillMaxWidth().testTag("member_id_input"),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    OutlinedTextField(
+                        value = passwordInput,
+                        onValueChange = { passwordInput = it; onClearError() },
+                        label = { Text(if (isHindi) "पासवर्ड / PIN *" else "Password / PIN *") },
+                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = NavyPrimary) },
+                        trailingIcon = {
+                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                Icon(
+                                    imageVector = if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                    contentDescription = if (passwordVisible) "Hide password" else "Show password"
+                                )
+                            }
+                        },
+                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth().testTag("member_pin_input"),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Button(
-                    onClick = { onLoginUser(memberIdInput, passwordInput) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("login_submit_button"),
+                    onClick = {
+                        if (isAdminMode) onLoginAdmin(adminUsernameInput.trim(), adminPasswordInput)
+                        else onLoginUser(memberIdInput, passwordInput)
+                    },
+                    modifier = Modifier.fillMaxWidth().height(52.dp).testTag("login_submit_button"),
                     colors = ButtonDefaults.buttonColors(containerColor = NavyPrimary),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(Icons.Default.Login, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
+                    Text(if (isHindi) "लॉगिन करें" else "Sign In", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+                TextButton(
+                    onClick = {
+                        isAdminMode = !isAdminMode
+                        onClearError()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Text(
-                        if (isHindi) "लॉगिन करें (Sign In)" else "Sign In",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
+                        if (isAdminMode) {
+                            if (isHindi) "सदस्य लॉगिन पर वापस जाएं" else "Switch to Member Login"
+                        } else {
+                            if (isHindi) "एडमिन लॉगिन" else "Admin Login"
+                        }
                     )
                 }
             }
         }
 
+        TextButton(
+            onClick = {
+                sheetUrlInput = sheetUrl
+                showSheetUrlDialog = true
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                if (sheetUrl.isBlank()) {
+                    if (isHindi) "Google Sheet URL सेट करें" else "Configure Google Sheet URL"
+                } else {
+                    if (isHindi) "Google Sheet URL बदलें" else "Change Google Sheet URL"
+                }
+            )
+        }
         Spacer(modifier = Modifier.height(24.dp))
+    }
+
+
+
+    if (showSheetUrlDialog) {
+        AlertDialog(
+            onDismissRequest = { showSheetUrlDialog = false },
+            title = { Text(if (isHindi) "Google Sheet कनेक्शन" else "Google Sheet Connection") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (isHindi) "Apps Script Web App URL डालें। URL /exec पर समाप्त होना चाहिए।" else "Enter the Apps Script Web App URL. It must end with /exec.")
+                    OutlinedTextField(
+                        value = sheetUrlInput,
+                        onValueChange = { sheetUrlInput = it },
+                        label = { Text("Web App URL") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onUpdateSheetUrl(sheetUrlInput.trim())
+                    showSheetUrlDialog = false
+                }) { Text(if (isHindi) "सेव करें" else "Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSheetUrlDialog = false }) { Text(if (isHindi) "रद्द करें" else "Cancel") }
+            }
+        )
     }
 }

@@ -31,7 +31,7 @@ fun NewMemberDialog(
     var mobile by remember { mutableStateOf("") }
     var customId by remember { mutableStateOf("") }
     var sponsorId by remember { mutableStateOf("") }
-    var pin by remember { mutableStateOf("1234") }
+    var pin by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(false) }
 
@@ -62,26 +62,6 @@ fun NewMemberDialog(
                             modifier = Modifier.padding(10.dp)
                         )
                     }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    SuggestionChip(
-                        onClick = {
-                            val sampleNames = listOf("Aarav Sharma", "Priya Patel", "Vikram Singh", "Ananya Verma", "Rahul Gupta")
-                            val randomIdx = (0..4).random()
-                            name = sampleNames[randomIdx]
-                            mobile = "98765${(10000..99999).random()}"
-                            sponsorId = "QI1001"
-                            pin = "1234"
-                            customId = ""
-                            errorMessage = null
-                        },
-                        label = { Text(if (isHindi) "⚡ ऑटो-फ़िल सैंपल (Sample)" else "⚡ Auto-Fill Sample Data", fontSize = 11.sp) },
-                        modifier = Modifier.testTag("auto_fill_sample_member_chip")
-                    )
                 }
 
                 OutlinedTextField(

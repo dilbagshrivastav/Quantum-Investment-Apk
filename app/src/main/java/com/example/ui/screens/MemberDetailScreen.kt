@@ -25,6 +25,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -36,8 +37,7 @@ import com.example.data.db.RepaymentEntity
 import com.example.ui.components.ProgressBarWithPercentage
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.*
-import java.io.File
-import java.io.FileOutputStream
+import com.example.util.ProfilePhotoEncoder
 
 /**
  * MemberDetailScreen Composable
@@ -74,25 +74,13 @@ fun MemberDetailScreen(
     var showDeletePlanDialog by remember { mutableStateOf<PlanEntity?>(null) }
     var showMemberStatusMenu by remember { mutableStateOf(false) }
 
-    // Image Picker Launcher for Member Photo
+    // Encode photos for cross-device access through the Google Sheet.
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
-            try {
-                val inputStream = context.contentResolver.openInputStream(uri)
-                val internalFile = File(context.filesDir, "profile_${member.memberId}_${System.currentTimeMillis()}.jpg")
-                val outputStream = FileOutputStream(internalFile)
-                inputStream?.use { input ->
-                    outputStream.use { output ->
-                        input.copyTo(output)
-                    }
-                }
-                val persistentUri = Uri.fromFile(internalFile).toString()
-                onUpdatePhoto?.invoke(member, persistentUri)
-            } catch (e: Exception) {
-                onUpdatePhoto?.invoke(member, uri.toString())
-            }
+            val encodedPhoto = ProfilePhotoEncoder.encode(context, uri)
+            if (encodedPhoto != null) onUpdatePhoto?.invoke(member, encodedPhoto)
         }
     }
 
@@ -838,6 +826,7 @@ fun MemberDetailScreen(
         var editJoiningDate by remember { mutableStateOf(member.joiningDate) }
         var editStatus by remember { mutableStateOf(member.status) }
         var editPin by remember { mutableStateOf(member.passwordPin) }
+        var editPinError by remember { mutableStateOf(false) }
         var editPhotoUri by remember { mutableStateOf(member.photoUri ?: "") }
 
         AlertDialog(
@@ -914,13 +903,22 @@ fun MemberDetailScreen(
                     // Password / PIN
                     OutlinedTextField(
                         value = editPin,
-                        onValueChange = { editPin = it },
+                        onValueChange = { editPin = it; editPinError = false },
                         label = { Text(if (isHindi) "पासवर्ड / PIN" else "Password / PIN") },
                         leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
                         shape = RoundedCornerShape(10.dp)
                     )
+                    Text(
+                        if (isHindi) "PIN खाली छोड़ने पर मौजूदा PIN बना रहेगा। नया PIN कम से कम 4 अक्षर का रखें।" else "Leave blank to keep the existing PIN. A new PIN must be at least 4 characters.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (editPinError) {
+                        Text(if (isHindi) "नया PIN कम से कम 4 अक्षर का होना चाहिए।" else "A new PIN must be at least 4 characters.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
 
                     // Status Dropdown
                     Row(
@@ -944,6 +942,10 @@ fun MemberDetailScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        if (editPin.isNotBlank() && editPin.trim().length < 4) {
+                            editPinError = true
+                            return@Button
+                        }
                         onEditMember(
                             member,
                             editName.trim(),
@@ -951,7 +953,7 @@ fun MemberDetailScreen(
                             editSponsorId.trim().ifBlank { null },
                             editJoiningDate.trim(),
                             editStatus,
-                            editPin.trim().ifBlank { "12345" },
+                            editPin.trim(),
                             editPhotoUri.trim().ifBlank { null }
                         )
                         showEditProfileDialog = false

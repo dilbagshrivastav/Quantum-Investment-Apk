@@ -1,0 +1,6 @@
+{
+  "name": "Quantum Investment",
+  "description": "Professional 24-Month ₹500 Plan Member Management & Payment Tracking Android App with Admin & User Panels.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
