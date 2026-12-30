@@ -31,12 +31,13 @@ import java.util.Locale
 
 private data class PlannerGoal(val title: String, val progress: Int)
 private data class PlannerHabit(val title: String, val done: Boolean)
+private data class PlannerTodo(val title: String, val done: Boolean = false)
 private data class PlannerState(
     val name: String = "",
     val wordSections: List<String> = listOf("", "", "", ""),
     val goals: List<PlannerGoal> = emptyList(),
     val habits: List<PlannerHabit> = emptyList(),
-    val todos: List<String> = emptyList(),
+    val todos: List<PlannerTodo> = emptyList(),
     val moodByDate: Map<String, Int> = emptyMap(),
     val journalByDate: Map<String, String> = emptyMap(),
     val plansByDate: Map<String, List<String>> = emptyMap(),
@@ -69,7 +70,7 @@ private fun plannerLoad(context: Context, memberId: String): PlannerState {
         val plans=plansObj.keys().asSequence().associateWith { k -> plansObj.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList() }
         PlannerState(
             name=o.optString("name"), wordSections=strings("wordSections").let { if(it.size==4) it else listOf("","","","") },
-            goals=goals, habits=habits, todos=strings("todos"), moodByDate=moods,
+            goals=goals, habits=habits, todos=o.optJSONArray("todos")?.let { a -> (0 until a.length()).map { i -> val v=a.opt(i); if(v is JSONObject) PlannerTodo(v.optString("title"),v.optBoolean("done")) else PlannerTodo(v.toString()) } } ?: emptyList(), moodByDate=moods,
             journalByDate=stringMap("journalByDate"), plansByDate=plans,
             colors=strings("colors").let { if(it.size==2) it else PlannerState().colors }
         )
@@ -77,7 +78,7 @@ private fun plannerLoad(context: Context, memberId: String): PlannerState {
 }
 private fun plannerSave(context: Context, memberId: String, s: PlannerState) {
     val o=JSONObject().put("name",s.name).put("wordSections",JSONArray(s.wordSections))
-        .put("todos",JSONArray(s.todos)).put("colors",JSONArray(s.colors))
+        .put("todos",JSONArray().apply { s.todos.forEach { put(JSONObject().put("title",it.title).put("done",it.done)) } }).put("colors",JSONArray(s.colors))
     o.put("goals",JSONArray().apply { s.goals.forEach { put(JSONObject().put("title",it.title).put("progress",it.progress)) } })
     o.put("habits",JSONArray().apply { s.habits.forEach { put(JSONObject().put("title",it.title).put("done",it.done)) } })
     o.put("moodByDate",JSONObject().apply { s.moodByDate.forEach { (k,v)->put(k,v) } })
@@ -118,7 +119,7 @@ fun LifePlanner2027Screen(memberId: String, language: String = "en") {
     LaunchedEffect(state,memberId) { plannerSave(context,memberId,state) }
 
     ModalNavigationDrawer(
-        drawerState=rememberDrawerState(if(drawerOpen) DrawerValue.Open else DrawerValue.Closed),
+        drawerState=drawerState,
         drawerContent={
             ModalDrawerSheet {
                 Text("2027 LIFE PLANNER",modifier=Modifier.padding(20.dp),fontWeight=FontWeight.Bold,letterSpacing=1.2.sp)
@@ -149,7 +150,7 @@ fun LifePlanner2027Screen(memberId: String, language: String = "en") {
                 }
             }
             when(page) {
-                "Today" -> TodayPlannerPage(state,onState={state=it},today=today,onAddTodo={showTodoDialog=true},onAddHabit={showHabitDialog=true})
+                "Today" -> TodayPlannerPage(state,onState={state=it},today=today,onAddTodo={todoEditing=-1;todoDraft="";showTodoDialog=true},onEditTodo={i->todoEditing=i;todoDraft=state.todos[i].title;showTodoDialog=true},onAddHabit={habitEditing=-1;habitDraft="";showHabitDialog=true},onEditHabit={i->habitEditing=i;habitDraft=state.habits[i].title;showHabitDialog=true})
                 "Goals" -> GoalsPlannerPage(state,onState={state=it},onAdd={goalEditing=-1;goalDraft="";showGoalDialog=true},onEdit={i->goalEditing=i;goalDraft=state.goals[i].title;showGoalDialog=true})
                 "Calendar" -> CalendarPlannerPage(state,onState={state=it},month=month,onMonth={month=it},onSelectDate={selectedDate=it;editingPlan=-1;planInput="";showPlanDialog=true},onEditPlan={d,i,p->selectedDate=d;editingPlan=i;planInput=p;showPlanDialog=true})
                 else -> YearPlannerPage(state,onState={state=it})
@@ -182,8 +183,8 @@ fun LifePlanner2027Screen(memberId: String, language: String = "en") {
         confirmButton={TextButton(onClick={state=state.copy(name=nameDraft.trim(),wordSections=wordDrafts,colors=colorDrafts);showSetup=false}){Text("Save")}},
         dismissButton={TextButton(onClick={showSetup=false}){Text("Cancel")}}
     )
-    if(showTodoDialog) SimplePlannerDialog("Add a to-do",todoInput,{todoInput=it},{if(todoInput.isNotBlank()) state=state.copy(todos=state.todos+todoInput.trim());todoInput="";showTodoDialog=false},{showTodoDialog=false})
-    if(showHabitDialog) SimplePlannerDialog("Add a habit",habitInput,{habitInput=it},{if(habitInput.isNotBlank()) state=state.copy(habits=state.habits+PlannerHabit(habitInput.trim(),false));habitInput="";showHabitDialog=false},{showHabitDialog=false},
+    if(showTodoDialog) SimplePlannerDialog(if(todoEditing<0) "Add a to-do" else "Edit to-do",todoDraft,{todoDraft=it},{if(todoDraft.isNotBlank()){val a=state.todos.toMutableList();if(todoEditing<0)a.add(PlannerTodo(todoDraft.trim())) else a[todoEditing]=a[todoEditing].copy(title=todoDraft.trim());state=state.copy(todos=a)};todoDraft="";showTodoDialog=false},{showTodoDialog=false})
+    if(showHabitDialog) SimplePlannerDialog(if(habitEditing<0) "Add a habit" else "Edit habit",habitDraft,{habitDraft=it},{if(habitDraft.isNotBlank()){val a=state.habits.toMutableList();if(habitEditing<0)a.add(PlannerHabit(habitDraft.trim(),false)) else a[habitEditing]=a[habitEditing].copy(title=habitDraft.trim());state=state.copy(habits=a)};habitDraft="";showHabitDialog=false},{showHabitDialog=false},
         suggestions=listOf("Wake up early","Drink water","Exercise","Walk","Meditate","Read","Study","Eat healthy","Sleep on time","Save money","Journal","Learn a skill","Family time","Limit screen time","Yoga","Gratitude"))
     if(showGoalDialog) SimplePlannerDialog(if(goalEditing<0) "Add a goal" else "Edit goal",goalDraft,{goalDraft=it},{if(goalDraft.isNotBlank()){val g=state.goals.toMutableList();val item=PlannerGoal(goalDraft.trim(),if(goalEditing<0)0 else g[goalEditing].progress);if(goalEditing<0)g.add(item) else g[goalEditing]=item;state=state.copy(goals=g)};showGoalDialog=false},{showGoalDialog=false})
     if(showPlanDialog) AlertDialog(onDismissRequest={showPlanDialog=false},title={Text(selectedDate.format(DateTimeFormatter.ofPattern("d MMMM yyyy")))},
@@ -210,7 +211,7 @@ private fun PlannerCard(content:@Composable ColumnScope.()->Unit) {
 }
 
 @Composable
-private fun TodayPlannerPage(state:PlannerState,onState:(PlannerState)->Unit,today:LocalDate,onAddTodo:()->Unit,onAddHabit:()->Unit) {
+private fun TodayPlannerPage(state:PlannerState,onState:(PlannerState)->Unit,today:LocalDate,onAddTodo:()->Unit,onEditTodo:(Int)->Unit,onAddHabit:()->Unit,onEditHabit:(Int)->Unit) {
     val key=today.toString()
     LazyColumn(Modifier.fillMaxSize().padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(bottom=24.dp)) {
         item { PlannerCard {
@@ -233,7 +234,7 @@ private fun TodayPlannerPage(state:PlannerState,onState:(PlannerState)->Unit,tod
             state.habits.forEachIndexed { i,h -> Row(verticalAlignment=Alignment.CenterVertically) {
                 Checkbox(h.done,{v->val a=state.habits.toMutableList();a[i]=h.copy(done=v);onState(state.copy(habits=a))})
                 Text(h.title,Modifier.weight(1f))
-                IconButton(onClick={val a=state.habits.toMutableList();a.removeAt(i);onState(state.copy(habits=a))}){Icon(Icons.Default.DeleteOutline,null)}
+                IconButton(onClick={onEditHabit(i)}){Icon(Icons.Default.Edit,null)}\n                IconButton(onClick={val a=state.habits.toMutableList();a.removeAt(i);onState(state.copy(habits=a))}){Icon(Icons.Default.DeleteOutline,null)}
             } }
         } }
         item { PlannerCard {
@@ -265,7 +266,7 @@ private fun GoalsPlannerPage(state:PlannerState,onState:(PlannerState)->Unit,onA
             LinearProgressIndicator(progress={total/100f},modifier=Modifier.fillMaxWidth())
             Text("Average progress across your goals")
         } }
-        item { Row(verticalAlignment=Alignment.CenterVertically) { Text("My 3 biggest goals",fontFamily=FontFamily.Serif,fontSize=22.sp,modifier=Modifier.weight(1f));IconButton(onClick=onAdd){Icon(Icons.Default.AddCircle,null)} } }
+        item { Row(verticalAlignment=Alignment.CenterVertically) { Text("My 3 biggest goals",fontFamily=FontFamily.Serif,fontSize=22.sp,modifier=Modifier.weight(1f));if(state.goals.size<3) IconButton(onClick=onAdd){Icon(Icons.Default.AddCircle,null)} } }
         if(state.goals.isEmpty()) item { Text("Add your goals to begin. You can edit or remove them anytime.") }
         items(state.goals.size) { i ->
             val goal=state.goals[i]
@@ -290,17 +291,18 @@ private fun CalendarPlannerPage(state:PlannerState,onState:(PlannerState)->Unit,
             Row(verticalAlignment=Alignment.CenterVertically) { IconButton(onClick={if(month.monthValue>1)onMonth(month.minusMonths(1))}){Icon(Icons.Default.ChevronLeft,null)};Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")),Modifier.weight(1f),fontFamily=FontFamily.Serif,fontSize=22.sp);IconButton(onClick={if(month.monthValue<12)onMonth(month.plusMonths(1))}){Icon(Icons.Default.ChevronRight,null)} }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) { listOf("M","T","W","T","F","S","S").forEach { Text(it,Modifier.weight(1f),textAlign=androidx.compose.ui.text.style.TextAlign.Center,fontWeight=FontWeight.Bold) } }
             val firstOffset=(month.atDay(1).dayOfWeek.value-1)
-            val days=(1..month.lengthOfMonth()).toList()
-            days.chunked(7).forEachIndexed { row,chunk ->
+            val slots=(0 until firstOffset).map<Int,Int?>{null} + (1..month.lengthOfMonth()).map<Int,Int?>{it}
+            slots.chunked(7).forEach { chunk ->
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                    if(row==0) repeat(firstOffset){Spacer(Modifier.weight(1f))}
                     chunk.forEach { d ->
-                        val date=month.atDay(d);val plans=state.plansByDate[date.toString()].orEmpty()
-                        Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(if(plans.isNotEmpty())MaterialTheme.colorScheme.primary.copy(alpha=.14f) else MaterialTheme.colorScheme.surface.copy(alpha=.75f)).clickable{onSelectDate(date)},contentAlignment=Alignment.Center) {
-                            Column(horizontalAlignment=Alignment.CenterHorizontally) { Text(d.toString(),fontWeight=FontWeight.SemiBold);if(plans.isNotEmpty())Box(Modifier.size(5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)) }
+                        if(d==null) Spacer(Modifier.weight(1f).aspectRatio(1f)) else {
+                            val date=month.atDay(d);val plans=state.plansByDate[date.toString()].orEmpty()
+                            Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(if(plans.isNotEmpty())MaterialTheme.colorScheme.primary.copy(alpha=.14f) else MaterialTheme.colorScheme.surface.copy(alpha=.75f)).clickable{onSelectDate(date)},contentAlignment=Alignment.Center) {
+                                Column(horizontalAlignment=Alignment.CenterHorizontally) { Text(d.toString(),fontWeight=FontWeight.SemiBold);if(plans.isNotEmpty())Box(Modifier.size(5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)) }
+                            }
                         }
                     }
-                    if(row==days.chunked(7).lastIndex && chunk.size<7) repeat(7-chunk.size){Spacer(Modifier.weight(1f))}
+                    repeat(7-chunk.size){Spacer(Modifier.weight(1f).aspectRatio(1f))}
                 }
             }
         } }
