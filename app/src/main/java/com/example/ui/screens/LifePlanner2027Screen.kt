@@ -109,11 +109,13 @@ fun LifePlanner2027Screen(memberId: String, language: String = "en", onLoadData:
     var state by remember(memberId) { mutableStateOf(plannerLoad(context,memberId)) }\n    var remoteLoaded by remember(memberId) { mutableStateOf(false) }
     var page by remember { mutableStateOf("Today") }
     var drawerOpen by remember { mutableStateOf(false) }
-    var todoInput by remember { mutableStateOf("") }
+    var todoDraft by remember { mutableStateOf("") }
+    var todoEditing by remember { mutableIntStateOf(-1) }
     var showTodoDialog by remember { mutableStateOf(false) }
     var showGoalDialog by remember { mutableStateOf(false) }
     var goalEditing by remember { mutableIntStateOf(-1) }
-    var habitInput by remember { mutableStateOf("") }
+    var habitDraft by remember { mutableStateOf("") }
+    var habitEditing by remember { mutableIntStateOf(-1) }
     var showHabitDialog by remember { mutableStateOf(false) }
     var selectedDate by remember { mutableStateOf(LocalDate.of(2027,1,1)) }
     var planInput by remember { mutableStateOf("") }
