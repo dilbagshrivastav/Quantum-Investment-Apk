@@ -294,6 +294,40 @@ class GoogleSheetsSyncManager {
         }
     }
 
+    suspend fun submitRegistration(webAppUrl: String, name: String, mobile: String, invitationToken: String): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val urlValidation = validateWebAppUrl(webAppUrl)
+        if (urlValidation != null) return@withContext Result.failure(Exception(urlValidation))
+        if (name.trim().length < 2 || mobile.filter(Char::isDigit).length !in 10..15 || invitationToken.isBlank()) {
+            return@withContext Result.failure(Exception("A valid name, mobile number and invitation link are required."))
+        }
+        try {
+            val payload = JSONObject().apply {
+                put("action", "SUBMIT_REGISTRATION")
+                put("name", name.trim())
+                put("mobile", mobile.filter(Char::isDigit))
+                put("invitationToken", invitationToken.trim())
+            }
+            val request = Request.Builder().url(webAppUrl.trim())
+                .header("Accept", "application/json")
+                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful || body.isBlank() || body.contains("<html", ignoreCase = true)) {
+                    return@withContext Result.failure(Exception("Registration service unavailable (HTTP ${response.code})."))
+                }
+                val json = JSONObject(body)
+                if (json.optString("status") != "SUCCESS") {
+                    return@withContext Result.failure(Exception(json.optString("message", "Registration request failed.")))
+                }
+                Result.success(json)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Invitation-only registration request failed", e)
+            Result.failure(e)
+        }
+    }
+
     fun validateWebAppUrl(url: String): String? {
         val trimmed = url.trim()
         if (trimmed.isBlank()) {
