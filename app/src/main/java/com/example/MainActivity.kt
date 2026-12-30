@@ -369,6 +369,25 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                         )
 
                         NavigationBarItem(
+                            selected = userTab == 7 && !showPlanHistoryScreen && !showUserPortfolioScreen,
+                            onClick = {
+                                userTab = 7
+                                showPlanHistoryScreen = false
+                                showUserPortfolioScreen = false
+                            },
+                            icon = { Icon(Icons.Default.EventNote, contentDescription = null) },
+                            label = { Text(if (isHindi) "प्लानर" else "Planner", fontSize = 10.sp) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.secondary,
+                                indicatorColor = MaterialTheme.colorScheme.secondary,
+                                unselectedIconColor = Color.LightGray,
+                                unselectedTextColor = Color.LightGray
+                            ),
+                            modifier = Modifier.testTag("user_nav_planner")
+                        )
+
+                        NavigationBarItem(
                             selected = userTab == 3 && !showPlanHistoryScreen && !showUserPortfolioScreen,
                             onClick = {
                                 userTab = 3
@@ -719,6 +738,11 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
 
                             6 -> HealthLifestyleScreen(
                                 viewModel = viewModel,
+                                memberId = user.memberId,
+                                language = language
+                            )
+
+                            7 -> LifePlanner2027Screen(
                                 memberId = user.memberId,
                                 language = language
                             )
