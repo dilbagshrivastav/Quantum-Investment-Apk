@@ -52,14 +52,18 @@ private val plannerColorChoices = listOf(
 private val plannerMoodNames = listOf("बहुत अच्छा", "अच्छा", "ठीक", "उदास", "तनाव")
 private val plannerMoodColors = listOf(0xFF38A77B, 0xFF8BCB75, 0xFFF0C65B, 0xFF6E9BCB, 0xFF9A79B8)
 
-private fun plannerLoad(context: Context, memberId: String): PlannerState {
-    val raw = context.getSharedPreferences("life_planner_2027", Context.MODE_PRIVATE)
-        .getString("member_$memberId", null) ?: return PlannerState()
+private fun plannerDecode(raw: String): PlannerState {
     return runCatching {
         val o = JSONObject(raw)
         fun strings(key: String) = o.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
         val goals = o.optJSONArray("goals")?.let { a -> (0 until a.length()).map { i -> a.getJSONObject(i).let { PlannerGoal(it.optString("title"), it.optInt("progress").coerceIn(0,100)) } } } ?: emptyList()
-        val habits = o.optJSONArray("habits")?.let { a -> (0 until a.length()).map { i -> a.getJSONObject(i).let { PlannerHabit(it.optString("title"), it.optBoolean("done")) } } } ?: emptyList()
+        val habits = o.optJSONArray("habits")?.let { a -> (0 until a.length()).map { i ->
+            a.getJSONObject(i).let { item -> PlannerHabit(item.optString("title"), item.optJSONArray("completedDates")?.let { dates -> (0 until dates.length()).map { n -> dates.optString(n) } } ?: emptyList()) }
+        } } ?: emptyList()
+        val todos = o.optJSONArray("todos")?.let { a -> (0 until a.length()).map { i ->
+            val item = a.opt(i)
+            if(item is JSONObject) PlannerTodo(item.optString("title"),item.optBoolean("done")) else PlannerTodo(item.toString())
+        } } ?: emptyList()
         fun stringMap(key: String): Map<String,String> {
             val j=o.optJSONObject(key) ?: return emptyMap()
             return j.keys().asSequence().associateWith { j.optString(it) }
@@ -69,30 +73,40 @@ private fun plannerLoad(context: Context, memberId: String): PlannerState {
         val plansObj=o.optJSONObject("plansByDate") ?: JSONObject()
         val plans=plansObj.keys().asSequence().associateWith { k -> plansObj.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList() }
         PlannerState(
-            name=o.optString("name"), wordSections=strings("wordSections").let { if(it.size==4) it else listOf("Growth","Discipline","Success","Peace") },
-            goals=goals, habits=habits, todos=o.optJSONArray("todos")?.let { a -> (0 until a.length()).map { i -> val v=a.opt(i); if(v is JSONObject) PlannerTodo(v.optString("title"),v.optBoolean("done")) else PlannerTodo(v.toString()) } } ?: emptyList(), moodByDate=moods,
+            name=o.optString("name"),
+            wordSections=strings("wordSections").let { if(it.size==4) it else listOf("Growth","Discipline","Success","Peace") },
+            goals=goals, habits=habits, todos=todos, moodByDate=moods,
             journalByDate=stringMap("journalByDate"), plansByDate=plans,
             colors=strings("colors").let { if(it.size==2) it else PlannerState().colors }
         )
     }.getOrDefault(PlannerState())
 }
-private fun plannerSave(context: Context, memberId: String, s: PlannerState) {
+private fun plannerLoad(context: Context, memberId: String): PlannerState =
+    context.getSharedPreferences("life_planner_2027", Context.MODE_PRIVATE)
+        .getString("member_$memberId", null)?.let(::plannerDecode) ?: PlannerState()
+
+private fun plannerEncode(s: PlannerState): String {
     val o=JSONObject().put("name",s.name).put("wordSections",JSONArray(s.wordSections))
-        .put("todos",JSONArray().apply { s.todos.forEach { put(JSONObject().put("title",it.title).put("completedDates",JSONArray(it.completedDates))) } }).put("colors",JSONArray(s.colors))
+        .put("todos",JSONArray().apply { s.todos.forEach { put(JSONObject().put("title",it.title).put("done",it.done)) } })
+        .put("colors",JSONArray(s.colors))
     o.put("goals",JSONArray().apply { s.goals.forEach { put(JSONObject().put("title",it.title).put("progress",it.progress)) } })
-    o.put("habits",JSONArray().apply { s.habits.forEach { put(JSONObject().put("title",it.title).put("done",it.done)) } })
+    o.put("habits",JSONArray().apply { s.habits.forEach { put(JSONObject().put("title",it.title).put("completedDates",JSONArray(it.completedDates))) } })
     o.put("moodByDate",JSONObject().apply { s.moodByDate.forEach { (k,v)->put(k,v) } })
     o.put("journalByDate",JSONObject().apply { s.journalByDate.forEach { (k,v)->put(k,v) } })
     o.put("plansByDate",JSONObject().apply { s.plansByDate.forEach { (k,v)->put(k,JSONArray(v)) } })
-    context.getSharedPreferences("life_planner_2027",Context.MODE_PRIVATE).edit().putString("member_$memberId",o.toString()).apply()
+    return o.toString()
+}
+private fun plannerSave(context: Context, memberId: String, s: PlannerState) {
+    context.getSharedPreferences("life_planner_2027",Context.MODE_PRIVATE).edit()
+        .putString("member_$memberId",plannerEncode(s)).apply()
 }
 private fun plannerColor(hex: String): Color = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color.LightGray)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LifePlanner2027Screen(memberId: String, language: String = "en") {
+fun LifePlanner2027Screen(memberId: String, language: String = "en", onLoadData: (((String?) -> Unit) -> Unit), onSaveData: (String) -> Unit) {
     val context= LocalContext.current
-    var state by remember(memberId) { mutableStateOf(plannerLoad(context,memberId)) }
+    var state by remember(memberId) { mutableStateOf(plannerLoad(context,memberId)) }\n    var remoteLoaded by remember(memberId) { mutableStateOf(false) }
     var page by remember { mutableStateOf("Today") }
     var drawerOpen by remember { mutableStateOf(false) }
     var todoInput by remember { mutableStateOf("") }
@@ -116,7 +130,7 @@ fun LifePlanner2027Screen(memberId: String, language: String = "en") {
     val dateKey=selectedDate.toString()
     val bg1=plannerColor(state.colors[0]); val bg2=plannerColor(state.colors[1])
     val gradient=Brush.linearGradient(listOf(bg1.copy(alpha=.78f),bg2.copy(alpha=.78f),MaterialTheme.colorScheme.background))
-    LaunchedEffect(state,memberId) { plannerSave(context,memberId,state) }
+    LaunchedEffect(memberId) {\n        onLoadData { raw ->\n            if(!raw.isNullOrBlank()) state=plannerDecode(raw)\n            remoteLoaded=true\n        }\n    }\n    LaunchedEffect(state,memberId,remoteLoaded) {\n        plannerSave(context,memberId,state)\n        if(remoteLoaded) { delay(700); onSaveData(plannerEncode(state)) }\n    }
 
     ModalNavigationDrawer(
         drawerState=drawerState,
