@@ -41,7 +41,8 @@ private fun adminMoreItems(isHindi: Boolean) = listOf(
     AdminMoreItem(7, if (isHindi) "सिंक" else "Sync", Icons.Default.CloudSync, "admin_nav_sync"),
     AdminMoreItem(8, if (isHindi) "₹500 प्लान कमीशन" else "₹500 Plan Commission", Icons.Default.AccountTree, "admin_nav_commission"),
     AdminMoreItem(10, if (isHindi) "ट्रेडिंग" else "Trading", Icons.Default.ShowChart, "admin_nav_trading"),
-    AdminMoreItem(11, if (isHindi) "हेल्थ रिपोर्ट" else "Health Reports", Icons.Default.Favorite, "admin_nav_health")
+    AdminMoreItem(11, if (isHindi) "हेल्थ रिपोर्ट" else "Health Reports", Icons.Default.Favorite, "admin_nav_health"),
+    AdminMoreItem(12, if (isHindi) "रजिस्ट्रेशन" else "Registrations", Icons.Default.Approval, "admin_nav_registrations")
 )
 
 class MainActivity : ComponentActivity() {
@@ -92,6 +93,7 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
     val tradingCommissions by viewModel.tradingCommissions.collectAsStateWithLifecycle()
     val memberDownlineMembers by viewModel.memberDownlineMembers.collectAsStateWithLifecycle()
     val schemeCommissions by viewModel.schemeCommissions.collectAsStateWithLifecycle()
+    val pendingRegistrations by viewModel.pendingRegistrations.collectAsStateWithLifecycle()
     val isHindi = language == "hi"
 
     // Dialog States
@@ -110,6 +112,8 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
 
     // Admin tabs 0-2 are pinned; tabs 3-9 are available from More.
     var adminTab by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(adminTab, isAdminLoggedIn) { if (isAdminLoggedIn && adminTab == 12) viewModel.loadPendingRegistrations() }
 
     fun navigateToAdminTab(tab: Int) {
         adminTab = tab
@@ -671,6 +675,13 @@ fun QuantumMainApp(viewModel: QuantumViewModel) {
                                 viewModel = viewModel,
                                 members = allMembers,
                                 language = language
+                            )
+                            12 -> AdminRegistrationScreen(
+                                requests = pendingRegistrations,
+                                onRefresh = { viewModel.loadPendingRegistrations() },
+                                onCreateInvitation = { callback -> viewModel.createRegistrationInvite(callback) },
+                                onApprove = { id, callback -> viewModel.approveRegistration(id, callback) },
+                                onReject = { id, callback -> viewModel.rejectRegistration(id, onResult = callback) }
                             )
                         }
                     }
