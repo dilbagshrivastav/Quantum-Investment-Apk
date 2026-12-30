@@ -237,9 +237,10 @@ private fun TodayPlannerPage(state:PlannerState,onState:(PlannerState)->Unit,tod
             Row(verticalAlignment=Alignment.CenterVertically) { Text("To-do list",fontFamily=FontFamily.Serif,fontSize=22.sp,modifier=Modifier.weight(1f));IconButton(onClick=onAddTodo){Icon(Icons.Default.AddCircle,null)} }
             if(state.todos.isEmpty()) Text("No tasks yet. Add your first task.")
             state.todos.forEachIndexed { i, task -> Row(verticalAlignment=Alignment.CenterVertically) {
-                Checkbox(checked=false,onCheckedChange={val v=state.todos.toMutableList();v.removeAt(i);onState(state.copy(todos=v))})
-                Text(task,Modifier.weight(1f))
-                IconButton(onClick={val v=state.todos.toMutableList();v.removeAt(i);onState(state.copy(todos=v))}){Icon(Icons.Default.DeleteOutline,null)}
+                Checkbox(checked=task.done,onCheckedChange={v->val a=state.todos.toMutableList();a[i]=task.copy(done=v);onState(state.copy(todos=a))})
+                Text(task.title,Modifier.weight(1f),textDecoration=if(task.done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
+                IconButton(onClick={onEditTodo(i)}){Icon(Icons.Default.Edit,null)}
+                IconButton(onClick={val a=state.todos.toMutableList();a.removeAt(i);onState(state.copy(todos=a))}){Icon(Icons.Default.DeleteOutline,null)}
             } }
         } }
         item { PlannerCard {
