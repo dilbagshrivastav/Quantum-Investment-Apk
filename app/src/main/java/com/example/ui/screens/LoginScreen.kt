@@ -46,8 +46,6 @@ fun LoginScreen(
     onLoginWithFirebaseEmail: (String, String, Boolean) -> Unit,
     onLoginWithGoogleCredentialManager: (Context) -> Unit,
     onLoginAdmin: (String, String) -> Unit,
-    sheetUrl: String,
-    onUpdateSheetUrl: (String) -> Unit,
     onClearError: () -> Unit,
     currentDesign: String = "Premium Corporate",
     savedAdminUsername: String = "",
@@ -61,8 +59,6 @@ fun LoginScreen(
     var adminUsernameInput by remember(savedAdminUsername) { mutableStateOf(savedAdminUsername) }
     var adminPasswordInput by remember { mutableStateOf("") }
     var adminPasswordVisible by remember { mutableStateOf(false) }
-    var showSheetUrlDialog by remember { mutableStateOf(false) }
-    var sheetUrlInput by remember { mutableStateOf("") }
 
     val isHindi = language == "hi"
 
@@ -316,51 +312,6 @@ fun LoginScreen(
             }
         }
 
-        TextButton(
-            onClick = {
-                sheetUrlInput = sheetUrl
-                showSheetUrlDialog = true
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                if (sheetUrl.isBlank()) {
-                    if (isHindi) "Google Sheet URL सेट करें" else "Configure Google Sheet URL"
-                } else {
-                    if (isHindi) "Google Sheet URL बदलें" else "Change Google Sheet URL"
-                }
-            )
-        }
         Spacer(modifier = Modifier.height(24.dp))
-    }
-
-
-
-    if (showSheetUrlDialog) {
-        AlertDialog(
-            onDismissRequest = { showSheetUrlDialog = false },
-            title = { Text(if (isHindi) "Google Sheet कनेक्शन" else "Google Sheet Connection") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (isHindi) "Apps Script Web App URL डालें। URL /exec पर समाप्त होना चाहिए।" else "Enter the Apps Script Web App URL. It must end with /exec.")
-                    OutlinedTextField(
-                        value = sheetUrlInput,
-                        onValueChange = { sheetUrlInput = it },
-                        label = { Text("Web App URL") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    onUpdateSheetUrl(sheetUrlInput.trim())
-                    showSheetUrlDialog = false
-                }) { Text(if (isHindi) "सेव करें" else "Save") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSheetUrlDialog = false }) { Text(if (isHindi) "रद्द करें" else "Cancel") }
-            }
-        )
     }
 }
