@@ -106,7 +106,8 @@ private fun plannerColor(hex: String): Color = runCatching { Color(android.graph
 @Composable
 fun LifePlanner2027Screen(memberId: String, language: String = "en", onLoadData: (((String?) -> Unit) -> Unit), onSaveData: (String) -> Unit) {
     val context= LocalContext.current
-    var state by remember(memberId) { mutableStateOf(plannerLoad(context,memberId)) }\n    var remoteLoaded by remember(memberId) { mutableStateOf(false) }
+    var state by remember(memberId) { mutableStateOf(plannerLoad(context,memberId)) }
+    var remoteLoaded by remember(memberId) { mutableStateOf(false) }
     var page by remember { mutableStateOf("Today") }
     var drawerOpen by remember { mutableStateOf(false) }
     var todoDraft by remember { mutableStateOf("") }
@@ -132,7 +133,16 @@ fun LifePlanner2027Screen(memberId: String, language: String = "en", onLoadData:
     val dateKey=selectedDate.toString()
     val bg1=plannerColor(state.colors[0]); val bg2=plannerColor(state.colors[1])
     val gradient=Brush.linearGradient(listOf(bg1.copy(alpha=.78f),bg2.copy(alpha=.78f),MaterialTheme.colorScheme.background))
-    LaunchedEffect(memberId) {\n        onLoadData { raw ->\n            if(!raw.isNullOrBlank()) state=plannerDecode(raw)\n            remoteLoaded=true\n        }\n    }\n    LaunchedEffect(state,memberId,remoteLoaded) {\n        plannerSave(context,memberId,state)\n        if(remoteLoaded) { delay(700); onSaveData(plannerEncode(state)) }\n    }
+    LaunchedEffect(memberId) {
+        onLoadData { raw ->
+            if(!raw.isNullOrBlank()) state=plannerDecode(raw)
+            remoteLoaded=true
+        }
+    }
+    LaunchedEffect(state,memberId,remoteLoaded) {
+        plannerSave(context,memberId,state)
+        if(remoteLoaded) { delay(700); onSaveData(plannerEncode(state)) }
+    }
 
     ModalNavigationDrawer(
         drawerState=drawerState,
@@ -251,7 +261,8 @@ private fun TodayPlannerPage(state:PlannerState,onState:(PlannerState)->Unit,tod
             state.habits.forEachIndexed { i,h -> Row(verticalAlignment=Alignment.CenterVertically) {
                 Checkbox(checked=today.toString() in h.completedDates,onCheckedChange={v->val a=state.habits.toMutableList();val dates=h.completedDates.toMutableList();if(v && today.toString() !in dates) dates.add(today.toString());if(!v) dates.remove(today.toString());a[i]=h.copy(completedDates=dates);onState(state.copy(habits=a))})
                 Text(h.title,Modifier.weight(1f))
-                IconButton(onClick={onEditHabit(i)}){Icon(Icons.Default.Edit,null)}\n                IconButton(onClick={val a=state.habits.toMutableList();a.removeAt(i);onState(state.copy(habits=a))}){Icon(Icons.Default.DeleteOutline,null)}
+                IconButton(onClick={onEditHabit(i)}){Icon(Icons.Default.Edit,null)}
+                IconButton(onClick={val a=state.habits.toMutableList();a.removeAt(i);onState(state.copy(habits=a))}){Icon(Icons.Default.DeleteOutline,null)}
             } }
         } }
         item { PlannerCard {
