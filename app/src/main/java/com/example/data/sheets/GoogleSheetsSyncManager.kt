@@ -424,6 +424,32 @@ class GoogleSheetsSyncManager {
         JSONObject().put("scheme", scheme)
     )
 
+    suspend fun registrationAdminJsonAction(webAppUrl: String, adminSessionToken: String, action: String, fields: JSONObject = JSONObject()): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val urlValidation = validateWebAppUrl(webAppUrl)
+        if (urlValidation != null) return@withContext Result.failure(Exception(urlValidation))
+        if (adminSessionToken.isBlank()) return@withContext Result.failure(Exception("Main Admin sign-in required."))
+        try {
+            val payload = JSONObject(fields.toString()).apply {
+                put("action", action)
+                put("sessionToken", adminSessionToken)
+            }
+            val request = Request.Builder().url(webAppUrl.trim()).header("Accept", "application/json")
+                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful || body.isBlank() || body.contains("<html", ignoreCase = true))
+                    return@withContext Result.failure(Exception("Registration administration unavailable (HTTP ${response.code})."))
+                val json = JSONObject(body)
+                if (json.optString("status") != "SUCCESS")
+                    return@withContext Result.failure(Exception(json.optString("message", "Registration operation failed.")))
+                Result.success(json)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Registration admin action failed: $action", e)
+            Result.failure(e)
+        }
+    }
+
     private suspend fun postAdminAction(
         webAppUrl: String,
         adminSessionToken: String,
