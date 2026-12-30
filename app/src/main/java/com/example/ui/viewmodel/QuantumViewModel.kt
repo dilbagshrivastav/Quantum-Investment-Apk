@@ -201,10 +201,24 @@ class QuantumViewModel(application: Application) : AndroidViewModel(application)
         _isDarkMode.value = appearancePrefs.getBoolean("dark_mode", false)
         loadSavedWinner()
         loadSavedAnnouncements()
-        viewModelScope.launch { restoreAdminSession() }
-
-        // Google Sheet endpoint is configured explicitly by the administrator.
-        // Never embed a private deployment URL or spreadsheet identifier in the APK.
+        viewModelScope.launch {
+            // Keep the customer APK pointed at the current Google Apps Script deployment.
+            // Preserve any non-empty custom URL, but replace the previous retired deployments.
+            val configured = repository.googleSheetConfig.firstOrNull()
+            val currentUrl = configured?.webAppUrl.orEmpty()
+            val isRetiredDeployment =
+                currentUrl.contains("AKfycbyq9r5DRSRjwxT4bL5eauRRDYr3hj1dY_7GbJFSpkw2DE8FhLFioRpWECOxLGgJT_fFqA") ||
+                currentUrl.contains("AKfycbxoGneNATpyVyjjYL44Ot1O_5GjnmorrHt39tV5L1hR-9ZTLbZJsosUHzMc0WtUhPKXsA")
+            if (currentUrl.isBlank() || isRetiredDeployment) {
+                repository.saveGoogleSheetConfig(
+                    (configured ?: GoogleSheetConfigEntity()).copy(
+                        webAppUrl = "https://script.google.com/macros/s/AKfycbxEwiuWOgHT9ANcr9kPyR-TXub_WylA8kQiEnFB9aA5ZDIYU07zUS1thpYq11qSPOOZrQ/exec",
+                        autoSyncEnabled = true
+                    )
+                )
+            }
+            restoreAdminSession()
+        }
     }
 
     private suspend fun restoreAdminSession() {
