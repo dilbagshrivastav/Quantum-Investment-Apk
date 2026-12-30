@@ -34,7 +34,7 @@ private data class PlannerHabit(val title: String, val done: Boolean)
 private data class PlannerTodo(val title: String, val done: Boolean = false)
 private data class PlannerState(
     val name: String = "",
-    val wordSections: List<String> = listOf("", "", "", ""),
+    val wordSections: List<String> = listOf("Growth", "Discipline", "Success", "Peace"),
     val goals: List<PlannerGoal> = emptyList(),
     val habits: List<PlannerHabit> = emptyList(),
     val todos: List<PlannerTodo> = emptyList(),
@@ -69,7 +69,7 @@ private fun plannerLoad(context: Context, memberId: String): PlannerState {
         val plansObj=o.optJSONObject("plansByDate") ?: JSONObject()
         val plans=plansObj.keys().asSequence().associateWith { k -> plansObj.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList() }
         PlannerState(
-            name=o.optString("name"), wordSections=strings("wordSections").let { if(it.size==4) it else listOf("","","","") },
+            name=o.optString("name"), wordSections=strings("wordSections").let { if(it.size==4) it else listOf("Growth","Discipline","Success","Peace") },
             goals=goals, habits=habits, todos=o.optJSONArray("todos")?.let { a -> (0 until a.length()).map { i -> val v=a.opt(i); if(v is JSONObject) PlannerTodo(v.optString("title"),v.optBoolean("done")) else PlannerTodo(v.toString()) } } ?: emptyList(), moodByDate=moods,
             journalByDate=stringMap("journalByDate"), plansByDate=plans,
             colors=strings("colors").let { if(it.size==2) it else PlannerState().colors }
@@ -107,7 +107,7 @@ fun LifePlanner2027Screen(memberId: String, language: String = "en") {
     var showPlanDialog by remember { mutableStateOf(false) }
     var goalDraft by remember { mutableStateOf("") }
     var month by remember { mutableStateOf(YearMonth.of(2027,1)) }
-    var showSetup by remember { mutableStateOf(false) }
+    var showSetup by remember(state.name) { mutableStateOf(state.name.isBlank()) }
     var nameDraft by remember { mutableStateOf(state.name) }
     var wordDrafts by remember { mutableStateOf(state.wordSections) }
     var colorDrafts by remember { mutableStateOf(state.colors) }
@@ -164,7 +164,7 @@ fun LifePlanner2027Screen(memberId: String, language: String = "en") {
                 item { OutlinedTextField(nameDraft,{nameDraft=it},label={Text("Your name")},singleLine=true,modifier=Modifier.fillMaxWidth()) }
                 item { Text("Your four 2027 words / sections",fontWeight=FontWeight.Bold) }
                 items(listOf("Growth","Discipline","Success","Peace").indices.toList()) { i ->
-                    OutlinedTextField(wordDrafts[i],{v->wordDrafts=wordDrafts.toMutableList().also{it[i]=v}},label={Text(listOf("Section 1","Section 2","Section 3","Section 4")[i])},singleLine=true,modifier=Modifier.fillMaxWidth())
+                    OutlinedTextField(wordDrafts[i],{v->wordDrafts=wordDrafts.toMutableList().also{it[i]=v}},label={Text(listOf("Growth","Discipline","Success","Peace")[i])},singleLine=true,modifier=Modifier.fillMaxWidth())
                 }
                 item { Text("Choose your two colours",fontWeight=FontWeight.Bold) }
                 items(listOf(0,1)) { slot ->
@@ -291,7 +291,7 @@ private fun CalendarPlannerPage(state:PlannerState,onState:(PlannerState)->Unit,
             Row(verticalAlignment=Alignment.CenterVertically) { IconButton(onClick={if(month.monthValue>1)onMonth(month.minusMonths(1))}){Icon(Icons.Default.ChevronLeft,null)};Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")),Modifier.weight(1f),fontFamily=FontFamily.Serif,fontSize=22.sp);IconButton(onClick={if(month.monthValue<12)onMonth(month.plusMonths(1))}){Icon(Icons.Default.ChevronRight,null)} }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) { listOf("M","T","W","T","F","S","S").forEach { Text(it,Modifier.weight(1f),textAlign=androidx.compose.ui.text.style.TextAlign.Center,fontWeight=FontWeight.Bold) } }
             val firstOffset=(month.atDay(1).dayOfWeek.value-1)
-            val slots=(0 until firstOffset).map<Int,Int?>{null} + (1..month.lengthOfMonth()).map<Int,Int?>{it}
+            val slots: List<Int?> = (0 until firstOffset).map { null as Int? } + (1..month.lengthOfMonth()).map { it }
             slots.chunked(7).forEach { chunk ->
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                     chunk.forEach { d ->
